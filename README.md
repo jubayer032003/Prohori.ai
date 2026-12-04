@@ -2,7 +2,7 @@
 
 **Observe. Reason. Protect.**
 
-PROHORI.AI is the engineering foundation for an autonomous, evidence-driven incident intelligence and safe remediation platform over the fictional Kolapata Pay service mesh. Phase 2 adds a verified real telemetry path without pretending that later SLI, attribution, AI or remediation behavior works.
+PROHORI.AI investigates service incidents in the fictional Kolapata Pay mesh. The local stack ingests telemetry, evaluates reliability and supports deterministic causal investigation with operator review.
 
 ## What exists
 
@@ -13,6 +13,7 @@ PROHORI.AI is the engineering foundation for an autonomous, evidence-driven inci
 - React/Vite/strict TypeScript/Tailwind overview using live API data.
 - Real Collector, Prometheus, Loki and Tempo with OTLP replay and bounded live queries.
 - Validated fixture provenance, durable checkpoints, exact correlation and explicit evidence gaps.
+- Durable investigations, four-source change coverage, structured configuration diffs, ranked causes and explicit abstention.
 - Architecture, unit, contract and opt-in PostgreSQL integration tests.
 
 See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status.
@@ -27,6 +28,11 @@ For unattended monitoring, set `PROHORI_SLO_LIVE_INGESTION=true` and
 `PROHORI_SLO_SCHEDULED_SERVICES=["gateway-edge"]`, then recreate the backend and worker.
 The Reliability page polls ingestion progress, scheduled evaluations, incidents and the
 local notification inbox. See [the Phase 3.1 acceptance audit](docs/verification/phase-3.1-acceptance.md).
+
+Use **Investigations** in the console to queue or inspect an incident. For a local development run,
+replay `attribution-overflow` or `attribution-blind-spot`, set the minimum to 10 and record the
+evaluation before selecting the resulting incident. See [Attribution engine](docs/attribution-engine.md)
+and [Phase 4 verification](docs/verification/phase-4-validation.md).
 
 ## Docker setup
 
@@ -122,7 +128,7 @@ Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations re
 
 ## Current limitations
 
-No official fixture pack was present. The bundled Scenario A data is explicitly
-specification-derived. Broad scenario acceptance, attribution, AI behavior, remediation,
-verification and multi-instance load balancing remain open. `/ready` fails when
+No official fixture pack was present. Bundled attribution inputs are specification-derived.
+Full Phase 4 acceptance, AI behavior, remediation, verification and multi-instance load balancing
+remain open. `/ready` fails when
 PostgreSQL is unavailable; `/health` remains process liveness.

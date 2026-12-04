@@ -15,6 +15,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from prohori.adapters.persistence.reliability_models import EvaluationRow
+
 
 class Base(DeclarativeBase):
     pass
@@ -121,6 +123,24 @@ class AttributionRow(Base):
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
 
 
+class InvestigationBase(DeclarativeBase):
+    pass
+
+
+class InvestigationRow(InvestigationBase):
+    __tablename__ = "investigations"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    incident_id: Mapped[str] = mapped_column(ForeignKey(IncidentRow.__table__.c.id), unique=True)
+    evaluation_id: Mapped[str] = mapped_column(ForeignKey(EvaluationRow.__table__.c.id))
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease: Mapped[str | None] = mapped_column(String(40))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
 class RecoveryPlanRow(Base):
     __tablename__ = "recovery_plans"
     id: Mapped[str] = mapped_column(String(100), primary_key=True)
@@ -195,7 +215,11 @@ class IdempotencyRecordRow(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class ReplaySessionRow(Base):
+class ReplayBase(DeclarativeBase):
+    pass
+
+
+class ReplaySessionRow(ReplayBase):
     __tablename__ = "replay_sessions"
     id: Mapped[str] = mapped_column(String(100), primary_key=True)
     scenario_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)

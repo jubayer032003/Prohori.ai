@@ -20,6 +20,10 @@ class ObserveReliability:
             )
         except (ValueError, LookupError) as exc:
             return StageResult(StageStatus.TERMINAL_FAILURE, str(exc), None)
+        return self.from_evaluation(result)
+
+    @staticmethod
+    def from_evaluation(result: dict) -> StageResult:
         state = result["window"]["state"]
         detection = result["detection"]
         status = StageStatus.INSUFFICIENT_EVIDENCE

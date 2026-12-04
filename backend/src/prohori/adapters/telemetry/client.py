@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import base64
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -13,7 +15,7 @@ from prohori.config import Settings
 class TelemetryGateway:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.guard = ResilientCall()
+        self.guards: dict[str, ResilientCall] = {}
 
     async def _get(self, url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         async def operation() -> dict[str, Any]:
@@ -22,7 +24,11 @@ class TelemetryGateway:
                 response.raise_for_status()
                 return response.json()
 
-        return await self.guard.run(operation, retries=1)
+        origin = urlsplit(url).netloc
+        guard = self.guards.get(origin)
+        if guard is None:
+            guard = self.guards[origin] = ResilientCall()
+        return await guard.run(operation, retries=1)
 
     async def status(self) -> dict[str, dict[str, Any]]:
         targets = {
@@ -108,6 +114,89 @@ class TelemetryGateway:
         )
         return self._result("loki", query, data.get("data", {}).get("result", []))
 
+    async def investigation_metrics(self, service_id: str, start: datetime, end: datetime) -> dict:
+        names = (
+            "prohori_request_total|upstream_rq_pending_overflow|upstream_cx_overflow|"
+            "outlier_ejections_active|upstream_rq_timeout|ratelimit_over_limit|"
+            "application_errors|db_pool_saturation"
+        )
+        query = f'{{__name__=~"{names}",service_name="{service_id}",prohori_replay_session_id=""}}'
+        data = await self._get(
+            f"{self.settings.prometheus_url}/api/v1/query_range",
+            {
+                "query": query,
+                "start": start.timestamp(),
+                "end": end.timestamp(),
+                "step": "15s",
+                "limit": self.settings.telemetry_query_limit,
+            },
+        )
+        rows = data.get("data", {}).get("result", [])
+        return self._result("prometheus", query, rows) | {
+            "incomplete": bool(data.get("warnings"))
+            or len(rows) >= self.settings.telemetry_query_limit,
+        }
+
+    async def investigation_traces(self, service_id: str, start: datetime, end: datetime) -> dict:
+        query = (
+            f'{{ resource.service.name = "{service_id}" && span.prohori.replay_session_id = nil }}'
+        )
+        data = await self._get(
+            f"{self.settings.tempo_url}/api/search",
+            {
+                "q": query,
+                "start": int(start.timestamp()),
+                "end": int(end.timestamp()) + 1,
+                "limit": 6,
+            },
+        )
+        summaries = data.get("traces", [])
+        spans = []
+        incomplete = len(summaries) >= 6
+        for summary in summaries[:5]:
+            trace_id = summary["traceID"]
+            if len(trace_id) != 32 or any(char not in "0123456789abcdef" for char in trace_id):
+                incomplete = True
+                continue
+            try:
+                trace = await self._get(f"{self.settings.tempo_url}/api/traces/{trace_id}")
+            except httpx.HTTPError:
+                incomplete = True
+                continue
+            for batch in trace.get("batches", trace.get("resourceSpans", [])):
+                resource = _otlp_attributes(batch.get("resource", {}).get("attributes", []))
+                if resource.get("prohori.provenance") in {
+                    "synthetic",
+                    "specification-derived",
+                    "official",
+                    "operator-captured",
+                }:
+                    continue
+                for scope in batch.get("scopeSpans", batch.get("instrumentationLibrarySpans", [])):
+                    for span in scope.get("spans", []):
+                        attrs = _otlp_attributes(span.get("attributes", []))
+                        if "prohori.replay_session_id" in attrs:
+                            continue
+                        spans.append(
+                            attrs
+                            | {
+                                "trace_id": trace_id,
+                                "span_id": _otel_identifier(span["spanId"]),
+                                "parent_span_id": _otel_identifier(span.get("parentSpanId")),
+                                "service": resource.get("service.name"),
+                                "span_kind": {
+                                    2: "SERVER",
+                                    3: "CLIENT",
+                                    "SPAN_KIND_SERVER": "SERVER",
+                                    "SPAN_KIND_CLIENT": "CLIENT",
+                                }.get(span.get("kind")),
+                                "startTimeUnixNano": span["startTimeUnixNano"],
+                            }
+                        )
+                        if len(spans) >= self.settings.telemetry_query_limit:
+                            return self._result("tempo", query, spans) | {"incomplete": True}
+        return self._result("tempo", query, spans) | {"incomplete": incomplete}
+
     async def traces(self, service_id: str, start: datetime, end: datetime) -> dict[str, Any]:
         if self.settings.traces_provider == "fixture":
             return self._fixture("trace", service_id)
@@ -157,3 +246,14 @@ class TelemetryGateway:
             "items": items,
             "gaps": gaps,
         }
+
+
+def _otlp_attributes(values: list[dict]) -> dict:
+    return {entry["key"]: next(iter(entry["value"].values()), None) for entry in values}
+
+
+def _otel_identifier(value: str | None) -> str | None:
+    if not value or (len(value) == 16 and all(char in "0123456789abcdef" for char in value)):
+        return value
+    decoded = base64.b64decode(value, validate=True)
+    return decoded.hex() if len(decoded) == 8 else None

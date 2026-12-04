@@ -1,10 +1,10 @@
 from datetime import datetime
 from typing import Protocol
 
+from prohori.domain.attribution.investigation import Change, ChangeScope, Coverage
 from prohori.domain.entities.models import (
     Attribution,
     AuditEvent,
-    ChangeEventRecord,
     DomainEvent,
     EvidenceGap,
     Incident,
@@ -42,8 +42,8 @@ class TraceQuery(Protocol):
 
 class ChangeEvent(Protocol):
     async def list_changes(
-        self, object_id: str, start: datetime, end: datetime
-    ) -> tuple[tuple[ChangeEventRecord, ...], tuple[EvidenceGap, ...]]: ...
+        self, scope: ChangeScope, source: str
+    ) -> tuple[tuple[Change, ...], Coverage]: ...
 
 
 class Remediation(Protocol):

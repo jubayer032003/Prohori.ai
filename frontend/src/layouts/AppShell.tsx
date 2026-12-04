@@ -3,8 +3,6 @@ import type { PropsWithChildren } from "react";
 const navigation = [
   "Overview",
   "Service Mesh",
-  "Incidents",
-  "Evidence Explorer",
   "AI Agent",
   "Recovery",
   "Audit History",
@@ -36,12 +34,12 @@ export function AppShell({ children }: PropsWithChildren) {
             </div>
           ))}
           <a href="#reliability" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Reliability</a>
+          <a href="#investigations" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Investigations</a>
         </nav>
       </aside>
       <main className="lg:pl-64">
         <header className="flex min-h-16 items-center justify-between border-b border-slate-800 px-5 lg:px-8">
           <div className="text-xs uppercase tracking-[0.14em] text-slate-500">Kolapata Pay · Engineering Foundation</div>
-          <div className="flex items-center gap-2 text-xs text-slate-500"><span className="size-2 rounded-full bg-emerald-400" /> Phase 1</div>
         </header>
         <div className="mx-auto max-w-7xl p-5 lg:p-8">{children}</div>
       </main>

@@ -1,5 +1,6 @@
 import type { ReplaySession, Scenario, Service, SloConfiguration, SystemStatus, TelemetryResult, TelemetryStatus } from "../types/api";
 import type { CounterEvaluation, Evaluation, Incident } from "../pages/Reliability";
+import type { Investigation } from "../types/investigation";
 
 const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -9,13 +10,19 @@ async function request<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function post<T>(path: string, body: unknown, method = "POST"): Promise<T> {
+async function post<T>(path: string, body: unknown, method = "POST", extraHeaders?: Record<string, string>): Promise<T> {
   const response = await fetch(`${baseUrl}${path}`, {
     method,
-    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), ...extraHeaders },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`Backend returned ${response.status}`);
+  if (!response.ok) {
+    const failure: unknown = await response.json().catch(() => null);
+    if (failure && typeof failure === "object" && "detail" in failure && typeof failure.detail === "string") {
+      throw new Error(failure.detail);
+    }
+    throw new Error(`Backend returned ${response.status}`);
+  }
   return (await response.json()) as T;
 }
 
@@ -39,6 +46,11 @@ export const api = {
     return request<CounterEvaluation>(`/api/v1/slo/counters/${encodeURIComponent(service)}?${params}`);
   },
   incidents: () => request<Incident[]>("/api/v1/incidents"),
+  investigations: (id: string) => request<Investigation[]>(`/api/v1/incidents/${encodeURIComponent(id)}/investigations`),
+  investigate: (id: string) => post<Investigation>(`/api/v1/incidents/${encodeURIComponent(id)}/investigate`, {}),
+  reviewAttribution: (id: string, action: string, body: unknown, token: string) => post<Investigation>(
+    `/api/v1/incidents/${encodeURIComponent(id)}/attribution/${encodeURIComponent(action)}`, body, "POST", { "X-Operator-Token": token },
+  ),
   evidenceUrl: (id: string) => `${baseUrl}/api/v1/evidence/${encodeURIComponent(id)}`,
   incidentUrl: (id: string) => `${baseUrl}/api/v1/incidents/${encodeURIComponent(id)}`,
   status: () => request<SystemStatus>("/api/v1/system/status"),

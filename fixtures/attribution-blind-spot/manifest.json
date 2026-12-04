@@ -1,0 +1,14 @@
+{
+  "id": "attribution-blind-spot",
+  "title": "Blind-spot investigation",
+  "description": "Synthetic telemetry and change inputs based on the organizer's scenario requirements.",
+  "provenance": "specification-derived",
+  "signals": [
+    "metrics",
+    "logs",
+    "requests",
+    "changes"
+  ],
+  "dataset": "dataset.json",
+  "sha256": "1d28f10d53716a08ffa6f0f4cfdfb763c8818e02d54a54e8fec4f4f4f03a7566"
+}

@@ -23,6 +23,7 @@ frontend/.vite/
 .vscode/
 *.log
 tmp/
+fixtures/changes/*.json
 *.db
 *.sqlite
 *.sqlite3

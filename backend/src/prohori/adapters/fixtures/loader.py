@@ -43,7 +43,18 @@ class FixtureLoader:
             raise ValueError("invalid scenario id")
         directory = self.root / scenario_id
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-        data_path = directory / manifest["dataset"]
+        dataset = manifest["dataset"]
+        if (
+            not isinstance(dataset, str)
+            or Path(dataset).name != dataset
+            or not dataset.endswith(".json")
+        ):
+            raise ValueError("Invalid fixture dataset filename")
+        data_path = (directory / dataset).resolve()
+        if data_path.parent != directory.resolve() or not directory.resolve().is_relative_to(
+            self.root.resolve()
+        ):
+            raise ValueError("Fixture dataset is outside its scenario directory")
         raw = data_path.read_bytes()
         checksum = hashlib.sha256(raw).hexdigest()
         errors: list[str] = []

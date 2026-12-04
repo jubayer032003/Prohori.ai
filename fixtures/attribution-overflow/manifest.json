@@ -1,0 +1,15 @@
+{
+  "id": "attribution-overflow",
+  "title": "Competing change investigation",
+  "description": "Synthetic telemetry and change inputs based on the organizer's scenario requirements.",
+  "provenance": "specification-derived",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "dataset": "dataset.json",
+  "sha256": "ae5abf9604abb32fba2b7bcfc2870342f9a02113f73738313b56fe6c16f77b0e"
+}

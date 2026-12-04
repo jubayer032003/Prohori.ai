@@ -1,0 +1,991 @@
+[
+  {
+    "kind": "change_git",
+    "service_id": "ledger-service",
+    "original_timestamp": "2026-01-15T07:05:00+00:00",
+    "attributes": {
+      "id": "demo-pool-revision",
+      "object": {
+        "kind": "DestinationRule",
+        "namespace": "payments",
+        "name": "ledger-service",
+        "service": "ledger-service"
+      },
+      "repository": "kolapata-simulated-infrastructure",
+      "path": "mesh/payments/ledger.yaml",
+      "commit": "simulated-pool-revision",
+      "author": "mesh-author",
+      "merger": "mesh-reviewer",
+      "committed_at": "2026-01-15T07:02:00+00:00",
+      "merged_at": "2026-01-15T07:03:00+00:00",
+      "synced_at": "2026-01-15T07:05:00+00:00",
+      "effective_at": "2026-01-15T07:05:00+00:00",
+      "before": {
+        "spec": {
+          "trafficPolicy": {
+            "connectionPool": {
+              "tcp": {
+                "maxConnections": 200
+              },
+              "http": {
+                "http1MaxPendingRequests": 100
+              }
+            }
+          }
+        }
+      },
+      "after": {
+        "spec": {
+          "trafficPolicy": {
+            "connectionPool": {
+              "tcp": {
+                "maxConnections": 20
+              },
+              "http": {
+                "http1MaxPendingRequests": 10
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:06:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:07:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:08:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:09:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:10:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:11:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:12:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:13:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:14:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:15:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:16:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:17:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:18:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:19:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:20:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:21:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:22:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:23:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:24:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:25:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:26:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:27:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:28:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:29:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:30:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:31:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:32:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:33:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:34:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:35:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:36:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:37:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:38:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:39:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:40:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:41:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:42:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:43:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:44:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:45:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:46:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:47:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:48:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:49:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:50:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:51:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:52:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:53:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:54:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:55:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:56:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:57:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:58:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T09:59:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "change_gitops",
+    "service_id": "payments-api",
+    "original_timestamp": "2026-01-15T09:59:50+00:00",
+    "attributes": {
+      "id": "demo-app-rollout",
+      "object": {
+        "kind": "Deployment",
+        "namespace": "payments",
+        "name": "payments-api",
+        "service": "payments-api"
+      },
+      "repository": "kolapata-simulated-infrastructure",
+      "controller": "local-gitops",
+      "bot": "reconciler",
+      "sync_status": "applied",
+      "effective_at": "2026-01-15T09:59:50+00:00",
+      "before": {
+        "spec": {
+          "image": "payments:81"
+        }
+      },
+      "after": {
+        "spec": {
+          "image": "payments:82"
+        }
+      }
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:00:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:01:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:02:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:26+00:00",
+    "attributes": {
+      "request_id": "payment-19",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:27+00:00",
+    "attributes": {
+      "request_id": "payment-18",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:28+00:00",
+    "attributes": {
+      "request_id": "payment-17",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:29+00:00",
+    "attributes": {
+      "request_id": "payment-16",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:30+00:00",
+    "attributes": {
+      "request_id": "payment-15",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:31+00:00",
+    "attributes": {
+      "request_id": "payment-14",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:32+00:00",
+    "attributes": {
+      "request_id": "payment-13",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:33+00:00",
+    "attributes": {
+      "request_id": "payment-12",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:34+00:00",
+    "attributes": {
+      "request_id": "payment-11",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:35+00:00",
+    "attributes": {
+      "request_id": "payment-10",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:36+00:00",
+    "attributes": {
+      "request_id": "payment-9",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:37+00:00",
+    "attributes": {
+      "request_id": "payment-8",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:38+00:00",
+    "attributes": {
+      "request_id": "payment-7",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:39+00:00",
+    "attributes": {
+      "request_id": "payment-6",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:40+00:00",
+    "attributes": {
+      "request_id": "payment-5",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:41+00:00",
+    "attributes": {
+      "request_id": "payment-4",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:42+00:00",
+    "attributes": {
+      "request_id": "payment-3",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:43+00:00",
+    "attributes": {
+      "request_id": "payment-2",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:44+00:00",
+    "attributes": {
+      "request_id": "payment-1",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:45+00:00",
+    "attributes": {
+      "request_id": "payment-0",
+      "route": "edge-payment",
+      "outcome": "error",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 35,
+      "http_status": 503,
+      "merchant_id": "development-merchant"
+    }
+  },
+  {
+    "kind": "metric",
+    "service_id": "payments-api",
+    "original_timestamp": "2026-01-15T10:03:50+00:00",
+    "attributes": {
+      "request_id": "attribution-request",
+      "route": "edge-payment",
+      "upstream_service": "ledger-service"
+    },
+    "name": "upstream_rq_pending_overflow",
+    "value": 4
+  },
+  {
+    "kind": "metric",
+    "service_id": "payments-api",
+    "original_timestamp": "2026-01-15T10:03:50+00:00",
+    "attributes": {
+      "request_id": "attribution-request",
+      "route": "edge-payment",
+      "upstream_service": "ledger-service"
+    },
+    "name": "upstream_cx_overflow",
+    "value": 21
+  },
+  {
+    "kind": "log",
+    "service_id": "payments-api",
+    "original_timestamp": "2026-01-15T10:03:50+00:00",
+    "attributes": {
+      "request_id": "attribution-request",
+      "route": "edge-payment",
+      "upstream_service": "ledger-service",
+      "reporter": "source",
+      "response_flags": "UO",
+      "status_code": 503,
+      "object_kind": "DestinationRule",
+      "object_name": "ledger-service",
+      "object_namespace": "payments",
+      "upstream_cluster": "ledger-service"
+    },
+    "trace_id": "341f9f01466ea02685e375cd11a2f540",
+    "span_id": "1330aa90de34bdd1",
+    "severity": "ERROR",
+    "message": "Upstream request rejected by caller proxy"
+  },
+  {
+    "kind": "coverage_gitops",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:50+00:00",
+    "attributes": {
+      "history_hours": 24
+    }
+  },
+  {
+    "kind": "coverage_kubernetes_audit",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:50+00:00",
+    "attributes": {
+      "history_hours": 24
+    }
+  },
+  {
+    "kind": "coverage_feature_flag",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:50+00:00",
+    "attributes": {
+      "history_hours": 24
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:04:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:05:00+00:00",
+    "attributes": {
+      "route": "*",
+      "complete_seconds": 60
+    }
+  }
+]

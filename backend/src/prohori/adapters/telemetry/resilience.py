@@ -9,6 +9,10 @@ from typing import TypeVar
 T = TypeVar("T")
 
 
+class CircuitOpen(RuntimeError):
+    pass
+
+
 class CircuitState(StrEnum):
     CLOSED = "closed"
     OPEN = "open"
@@ -29,7 +33,7 @@ class ResilientCall:
     async def run(self, operation: Callable[[], Awaitable[T]], retries: int = 1) -> T:
         if self.state == CircuitState.OPEN:
             if time.monotonic() - self.opened_at < self.recovery_seconds:
-                raise RuntimeError("telemetry circuit is open")
+                raise CircuitOpen("telemetry circuit is open")
             self.state = CircuitState.HALF_OPEN
         async with self._bulkhead:
             for attempt in range(retries + 1):

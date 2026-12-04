@@ -1,13 +1,21 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from prohori.adapters.persistence import Database
+from prohori.adapters.persistence.investigation import SqlInvestigationStore
+from prohori.adapters.persistence.investigation_evidence import SqlInvestigationEvidence
 from prohori.adapters.persistence.monitoring import LocalInbox, SqlMonitoringStore
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
 from prohori.adapters.telemetry.client import TelemetryGateway
 from prohori.adapters.telemetry.observations import LokiObservationSource
 from prohori.adapters.telemetry.ports import build_query_adapters
 from prohori.application.incident_commands import StartInvestigation
+from prohori.application.investigation import (
+    CorrelateInvestigation,
+    InvestigateIncident,
+    InvestigationBudget,
+)
 from prohori.application.monitoring import Monitor
 from prohori.application.reliability import ReliabilityService
 from prohori.application.reliability_observe import ObserveReliability
@@ -29,6 +37,7 @@ class Container:
     observe_reliability: ObserveReliability
     monitoring: Monitor
     incident_command: IncidentCommand
+    investigations: InvestigateIncident
 
 
 class SystemClock:
@@ -46,6 +55,28 @@ def build_container(
     clock = SystemClock()
     reliability_store = SqlReliabilityStore(resolved_database)
     reliability = ReliabilityService(reliability_store, clock, resolved.slo)
+    incident_command = StartInvestigation(reliability_store, clock)
+    investigations = InvestigateIncident(
+        SqlInvestigationStore(resolved_database),
+        reliability_store,
+        incident_command,
+        CorrelateInvestigation(
+            SqlInvestigationEvidence(
+                resolved_database, telemetry, Path(resolved.fixture_root) / "changes"
+            ),
+            clock,
+        ),
+        clock,
+        InvestigationBudget(
+            resolved.investigation_services,
+            resolved.investigation_records,
+            resolved.investigation_history_hours,
+            resolved.investigation_signal_minutes,
+            resolved.investigation_seconds,
+            resolved.investigation_candidates,
+        ),
+        resolved.investigation_auto_start,
+    )
     monitoring = Monitor(
         SqlMonitoringStore(resolved_database),
         LokiObservationSource(telemetry),
@@ -68,5 +99,6 @@ def build_container(
         reliability=reliability,
         observe_reliability=ObserveReliability(reliability),
         monitoring=monitoring,
-        incident_command=StartInvestigation(reliability_store, clock),
+        incident_command=incident_command,
+        investigations=investigations,
     )

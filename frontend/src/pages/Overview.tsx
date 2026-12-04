@@ -52,7 +52,7 @@ export function Overview() {
 
         <Panel title="Scenario replay">
           <div className="space-y-4">
-            {(scenarios.data ?? []).map((scenario) => <div key={scenario.id} className="rounded-lg border border-slate-800 p-4"><div className="flex items-start justify-between gap-4"><div><div className="text-sm font-medium text-slate-200">{scenario.title}</div><div className="mt-1 text-xs text-slate-500">{scenario.provenance} · {scenario.signals.join(", ")}</div></div><button disabled={replay.isPending} onClick={() => replay.mutate(scenario.id)} className="rounded bg-emerald-500/15 px-3 py-2 text-xs text-emerald-300 disabled:opacity-50">Replay</button></div><p className="mt-3 text-xs leading-5 text-slate-500">{scenario.description}</p></div>)}
+            {(scenarios.data ?? []).map((scenario) => <div key={scenario.id} className="rounded-lg border border-slate-800 p-4"><div className="flex items-start justify-between gap-4"><div><div className="text-sm font-medium text-slate-200">{scenario.title}</div><div className="mt-1 text-xs text-slate-500">{[scenario.provenance, ...(scenario.signals ?? [])].join(" · ")}</div></div><button disabled={replay.isPending} onClick={() => replay.mutate(scenario.id)} className="rounded bg-emerald-500/15 px-3 py-2 text-xs text-emerald-300 disabled:opacity-50">Replay</button></div><p className="mt-3 text-xs leading-5 text-slate-500">{scenario.description}</p></div>)}
             {(replays.data ?? []).slice(0, 3).map((session) => <div key={session.id} className="flex items-center justify-between gap-3 text-xs"><span className="truncate font-mono text-slate-500">{session.id}</span><StatusPill status={session.status} /></div>)}
           </div>
         </Panel>

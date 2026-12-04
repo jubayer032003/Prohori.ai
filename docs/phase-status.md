@@ -1,5 +1,13 @@
 # Phase Status
 
+## Phase 4 — partial
+
+The deterministic investigation workflow consumes persisted reliability evaluations. It records
+change coverage, structured diffs, exact joins, evidence gaps, competing causes, proposals and
+operator review decisions. The development overflow replay produced a supported attribution,
+and its blind-spot counterpart abstained. See [the validation record](verification/phase-4-validation.md)
+for the run IDs, regression results and remaining internal acceptance gates.
+
 ## Phase 3 — Core functionality verified; advanced acceptance deferred
 
 The reliability engine evaluates stored canonical requests and paired counters. It exposes coverage,

@@ -342,7 +342,7 @@ class SqlReliabilityStore:
             "service": result["service"],
             "route": result["route"],
             "condition": detection.condition,
-            "attribution": "pending",
+            "attribution": projection.data.get("attribution", "pending") if current else "pending",
             "evaluation_id": result["id"],
             "impact": result["impact"],
             "evidence_ids": result["evidence_ids"][:100],
@@ -353,6 +353,8 @@ class SqlReliabilityStore:
                 or (row.severity == "SEV-1" and previous_severity != "SEV-1")
             ),
         }
+        if current and "investigation_id" in projection.data:
+            payload["investigation_id"] = projection.data["investigation_id"]
         projection.data = payload
         projection.projection_version = row.aggregate_version
         projection.updated_at = at

@@ -281,7 +281,7 @@ class ReplayService:
             "traceId": self._bytes(record["trace_id"]),
             "spanId": self._bytes(record["span_id"]),
             "name": record["attributes"]["route"],
-            "kind": 2,
+            "kind": {"CLIENT": 3, "SERVER": 2}.get(record["attributes"].get("span_kind"), 2),
             "startTimeUnixNano": nanos,
             "endTimeUnixNano": end,
             "attributes": attrs,

@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 from prohori.adapters.persistence import Database, SqlServiceRepository
+from prohori.api.investigation import router as investigation_router
 from prohori.api.reliability import router as reliability_router
 from prohori.api.schemas import (
     HealthResponse,
@@ -47,6 +48,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.replay = container.replay
     app.state.reliability = container.reliability
     app.state.monitoring = container.monitoring
+    app.state.investigations = container.investigations
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
@@ -152,5 +154,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     app.include_router(telemetry_router)
     app.include_router(reliability_router)
+    app.include_router(investigation_router)
 
     return app

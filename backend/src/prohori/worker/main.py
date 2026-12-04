@@ -29,6 +29,9 @@ async def run() -> None:
             loop.add_signal_handler(name, stop.set)
     monitor = container.monitoring
     tasks = [asyncio.create_task(poll("notification", monitor.notify, stop))]
+    tasks.append(
+        asyncio.create_task(poll("investigation", container.investigations.work_once, stop))
+    )
     if monitor.ingest:
         tasks.append(asyncio.create_task(poll("ingestion", monitor.acquire, stop)))
     if monitor.services:

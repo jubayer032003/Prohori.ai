@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from prohori.domain.guardrails import AgentBudget
@@ -37,6 +37,14 @@ class Settings(BaseSettings):
     low_traffic_minimum_requests: int = 100
     human_change_recency_minutes: int = 30
     verification_hold_seconds: int = 300
+    investigation_auto_start: bool = False
+    investigation_services: int = Field(default=5, ge=1, le=8)
+    investigation_records: int = Field(default=40, ge=3, le=100)
+    investigation_history_hours: int = Field(default=24, ge=4, le=72)
+    investigation_signal_minutes: int = Field(default=30, ge=5, le=60)
+    investigation_seconds: int = Field(default=18, ge=5, le=45)
+    investigation_candidates: int = Field(default=20, ge=2, le=40)
+    investigation_demo_token: SecretStr | None = None
 
     @property
     def slo(self) -> SLOConfiguration:

@@ -46,7 +46,7 @@ export interface Scenario {
   title: string;
   description: string;
   provenance: string;
-  signals: string[];
+  signals?: string[];
   limitations: string[];
 }
 
