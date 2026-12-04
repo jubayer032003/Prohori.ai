@@ -16,6 +16,7 @@ from prohori.adapters.persistence.agent_models import AgentSessionRow
 from prohori.adapters.persistence.models import (
     EventStoreRow,
     EvidenceRow,
+    IdempotencyRecordRow,
     IncidentProjectionRow,
     IncidentRow,
     InvestigationRow,
@@ -41,6 +42,7 @@ from prohori.adapters.reasoning.providers import (
 from prohori.api.app import create_app
 from prohori.application.agent.tools import fingerprint
 from prohori.application.investigation import Review
+from prohori.application.tracing import tracing
 from prohori.bootstrap import build_container
 from prohori.config import Settings
 from prohori.domain.agent import AgentState, OperatorDecision, ReasoningReply, ToolRequest
@@ -203,6 +205,12 @@ async def run(request):
             saga_ids = select(RemediationSagaRow.id).where(
                 RemediationSagaRow.proposal_id.in_(proposals)
             )
+            await session.execute(
+                delete(IdempotencyRecordRow).where(
+                    IdempotencyRecordRow.operation == "remediation.execute",
+                    IdempotencyRecordRow.response["saga_id"].astext.in_(saga_ids),
+                )
+            )
             target_ids = list(
                 await session.scalars(
                     select(RemediationSagaRow.target_id).where(
@@ -347,27 +355,53 @@ async def test_remediation_saga_conditional_sync_compensation_and_closure(run, c
     saga_id = queued["id"]
     if case == "recovery":
         token = token_urlsafe(32)
-        app = create_app(
-            Settings(
-                database_url=os.environ["TEST_DATABASE_URL"],
-                reasoning_provider="rules",
-                remediation_simulator_enabled=True,
-                investigation_demo_token=SecretStr(token),
-            ),
-            database=database,
-        )
-        async with httpx.AsyncClient(
-            base_url="http://test", transport=httpx.ASGITransport(app=app)
-        ) as client:
+
+        def replica(name):
+            return httpx.AsyncClient(
+                base_url="http://test",
+                transport=httpx.ASGITransport(
+                    app=create_app(
+                        Settings(
+                            database_url=os.environ["TEST_DATABASE_URL"],
+                            reasoning_provider="rules",
+                            remediation_simulator_enabled=True,
+                            investigation_demo_token=SecretStr(token),
+                            instance_id=name,
+                        ),
+                        database=database,
+                    )
+                ),
+            )
+
+        async with replica("api-a") as a, replica("api-b") as b:
             endpoint = f"/api/v1/remediation/authorizations/{proposal['id']}/execute"
             headers = {"Idempotency-Key": uuid4().hex}
-            assert (await client.post(endpoint, headers=headers, json={})).status_code == 403
+            assert (await a.post(endpoint, headers=headers, json={})).status_code == 403
             headers["X-Operator-Token"] = token
             assert (
-                await client.post(endpoint, headers=headers, json={"approved": True})
+                await a.post(endpoint, headers=headers, json={"approved": True})
             ).status_code == 422
-            accepted = await client.post(endpoint, headers=headers, json={})
-            assert accepted.status_code == 202 and accepted.json()["id"] == saga_id
+            first, replay = await asyncio.gather(
+                a.post(endpoint, headers=headers, json={}),
+                b.post(endpoint, headers=headers, json={}),
+            )
+            assert first.headers["X-Prohori-Instance"] == "api-a"
+            assert replay.headers["X-Prohori-Instance"] == "api-b"
+            assert first.status_code == replay.status_code == 202
+            assert first.json()["id"] == replay.json()["id"] == saga_id
+            conflict = await b.post(endpoint, headers=headers, json={"dry_run": True})
+            assert (
+                conflict.status_code == 409
+                and conflict.json()["detail"] == "idempotency_key_reused"
+            )
+        async with database.session() as session:
+            receipts = await session.scalars(
+                select(IdempotencyRecordRow).where(
+                    IdempotencyRecordRow.operation == "remediation.execute",
+                    IdempotencyRecordRow.response["saga_id"].astext == saga_id,
+                )
+            )
+            assert len(receipts.all()) == 1
     await saga.work_once()
     assert (await saga.detail(saga_id))["status"] == "waiting_for_review"
     await saga.review(
@@ -398,7 +432,9 @@ async def test_remediation_saga_conditional_sync_compensation_and_closure(run, c
     saga = SqlRemediationSaga(
         database, safety, simulator, saga.reliability, clock, 60, observation_lag=lag
     )
-    await saga.work_once()
+    spans = []
+    with tracing(spans.extend):
+        await saga.work_once()
     synced = await saga.detail(saga_id)
     if case in {"controller_failure", "kill_switch", "revision_changed"}:
         assert synced["status"] == ("compensated" if case == "controller_failure" else "blocked")
@@ -408,6 +444,15 @@ async def test_remediation_saga_conditional_sync_compensation_and_closure(run, c
             if case == "controller_failure":
                 assert (
                     target_row.data["desired"] == initial and target_row.data["owner_saga"] is None
+                )
+                by_name = {span.name: span for span in spans}
+                assert by_name["remediate.sync"].outcome == "refused"
+                assert by_name["remediate.compensate"].outcome == "compensated"
+                assert (
+                    by_name["remediate.compensate"].parent == by_name["pipeline.remediate"].context
+                )
+                assert synced["events"][-1]["details"]["trace_id"] == (
+                    by_name["pipeline.remediate"].context.trace_id
                 )
         return
     assert synced["status"] == "verifying" and synced["applied_revision"] != "initial"
@@ -708,7 +753,17 @@ async def test_dynamic_provider_path_persists_evidence_and_requires_human_review
     agent.reasoning = OpenAIReasoning(
         "test-model", "mock-credential", 2, httpx.MockTransport(choose)
     )
-    row = await advance(agent, identity)
+    spans = []
+    with tracing(spans.extend):
+        row = await advance(agent, identity)
+    calls_traced = [span for span in spans if span.name == "gen_ai.chat"]
+    assert len(calls_traced) == len(commands)
+    assert all(span.attributes["gen_ai.usage.input_tokens"] == 100 for span in calls_traced)
+    assert all(span.attributes["gen_ai.usage.output_tokens"] == 20 for span in calls_traced)
+    tool_spans = [span for span in spans if span.name == "agent.tool"]
+    assert [span.attributes["prohori.tool"] for span in tool_spans] == commands
+    assert all(span.attributes["prohori.tool_authorized"] for span in tool_spans)
+    assert "mock-credential" not in repr(spans) and "fixture-sentinel" not in repr(spans)
     assert row["state"] == "waiting_for_review" and row["usage"]["model_calls"] == len(commands)
     assert calls == commands
     checkpoint = row["checkpoint"]
@@ -751,7 +806,23 @@ async def test_fault_adapter_runs_inside_same_budget_and_gateway(run, profile, s
     agent, identity, _, _, _ = run
     manifest = Path(__file__).resolve().parents[3] / "fixtures/agentic/llm-faults.json"
     agent.reasoning, agent.fallback = FaultReasoning(manifest, profile), RulesReasoning()
-    result = await advance(agent, identity)
+    spans = []
+    with tracing(spans.extend):
+        result = await advance(agent, identity)
+    if profile in {"unavailable", "timeout"}:
+        assert any(
+            span.name == "gen_ai.chat" and span.error and span.outcome == reason for span in spans
+        )
+        assert any(span.name == "agent.fallback" for span in spans)
+        rules = [span for span in spans if span.attributes.get("gen_ai.provider.name") == "rules"]
+        assert rules and not any("gen_ai.usage.input_tokens" in span.attributes for span in rules)
+    if profile == "prompt-injection":
+        refused = [
+            span for span in spans if span.name == "agent.tool" and span.outcome == "rejected"
+        ]
+        assert refused and all(
+            span.attributes["prohori.tool_execution"] == "not_started" for span in refused
+        )
     assert result["state"] == state
     events = await agent.store.trajectory(identity, 100, 0)
     assert any(event.get("reason") == reason for event in events)

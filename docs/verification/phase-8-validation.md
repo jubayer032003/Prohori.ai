@@ -1,5 +1,9 @@
 # Phase 8 validation
 
+This record describes the Phase 8 baseline. The linked traces, cross-replica authorized
+remediation and compatible image rollback were later verified in
+[Phase 8.1](phase-8.1-validation.md).
+
 ## Requirement mapping
 
 | Requirement | Implementation | Acceptance |

@@ -60,3 +60,21 @@ export interface ReplaySession {
   completed_at: string | null;
   last_error: string | null;
 }
+
+export interface OperationalTrace {
+  trace_id: string;
+  truncated: boolean;
+  spans: Array<{
+    service: string;
+    instance: string;
+    name: string;
+    span_id: string;
+    parent_span_id: string | null;
+    start_unix_nano: string;
+    duration_ns: number;
+    status: string | number;
+    outcome: string;
+    attributes: Record<string, string | number | boolean>;
+    links: Array<{ trace_id: string; span_id: string }>;
+  }>;
+}

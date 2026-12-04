@@ -21,6 +21,7 @@ from prohori.adapters.reasoning.rate_limit import (
     reconcile_usage,
 )
 from prohori.application.agent.tools import ToolRefusal, fingerprint, sanitize
+from prohori.application.tracing import trace_parent
 from prohori.domain.agent import AgentLimits, AgentState, OperatorDecision, effective_level
 from prohori.domain.exceptions import InvalidTransition
 from prohori.domain.lifecycle.incident import IncidentStatus
@@ -166,6 +167,7 @@ class SqlAgentStore:
                     "provider": None,
                     "model": None,
                     "next_run_at": None,
+                    **({"trace_parent": trace_parent()} if trace_parent() else {}),
                 },
             )
             session.add(row)
@@ -487,6 +489,7 @@ class SqlAgentStore:
                 "effective_autonomy": level.value,
                 "results": row.data["results"],
                 "observed": row.data["observed"],
+                "trace_parent": row.data.get("trace_parent"),
             }
 
     async def reserve(self, job, now, *, model_cost=None, tool=None):

@@ -19,6 +19,7 @@ interface Segment {
   sli: NumberText;
 }
 export interface Evaluation {
+  trace_id?: string;
   id: string;
   service: string;
   route: string | null;

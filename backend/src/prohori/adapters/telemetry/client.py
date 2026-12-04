@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -18,10 +19,14 @@ class TelemetryGateway:
         self.settings = settings
         self.guards: dict[str, ResilientCall] = {}
 
-    async def _get(self, url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    async def _get(
+        self, url: str, params: dict[str, Any] | None = None, *, missing_allowed: bool = False
+    ) -> dict[str, Any]:
         async def operation() -> dict[str, Any]:
             async with httpx.AsyncClient(timeout=self.settings.telemetry_timeout_seconds) as client:
                 response = await client.get(url, params=params)
+                if missing_allowed and response.status_code == 404:
+                    return {}
                 response.raise_for_status()
                 return response.json()
 
@@ -213,14 +218,21 @@ class TelemetryGateway:
         )
         return self._result("tempo", query, data.get("traces", []))
 
+    async def trace_document(self, trace_id: str) -> dict:
+        if not re.fullmatch(r"[0-9a-f]{32}", trace_id) or int(trace_id, 16) == 0:
+            raise ValueError("Invalid trace identity")
+        return await self._get(
+            f"{self.settings.tempo_url}/api/traces/{trace_id}", missing_allowed=True
+        )
+
     async def exact_replay_traces(self, identities: tuple[str, ...]) -> list[dict]:
         async def fetch(trace_id):
             if len(trace_id) != 32 or any(char not in "0123456789abcdef" for char in trace_id):
                 return None
             locator = f"/api/traces/{trace_id}"
             try:
-                data = await self._get(f"{self.settings.tempo_url}{locator}")
-            except httpx.HTTPError:
+                data = await self.trace_document(trace_id)
+            except (httpx.HTTPError, ValueError):
                 return None
             batches = data.get("batches", data.get("resourceSpans", []))
             return {"traceID": trace_id, "locator": locator} if batches else None
@@ -269,8 +281,11 @@ def _otlp_attributes(values: list[dict]) -> dict:
     return {entry["key"]: next(iter(entry["value"].values()), None) for entry in values}
 
 
-def _otel_identifier(value: str | None) -> str | None:
-    if not value or (len(value) == 16 and all(char in "0123456789abcdef" for char in value)):
+def _otel_identifier(value: str | None, width: int = 16) -> str | None:
+    if not value or (len(value) == width and all(char in "0123456789abcdef" for char in value)):
         return value
-    decoded = base64.b64decode(value, validate=True)
-    return decoded.hex() if len(decoded) == 8 else None
+    try:
+        decoded = base64.b64decode(value, validate=True)
+    except ValueError:
+        return None
+    return decoded.hex() if len(decoded) == width // 2 else None

@@ -13,6 +13,7 @@ from prohori.adapters.persistence.models import EventStoreRow, IncidentRow, Inve
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
 from prohori.application.agent.tools import ToolRefusal, fingerprint, sanitize
 from prohori.application.safety_authority import POLICY, adjudicate, proposal_digest, resolve
+from prohori.application.tracing import Span, trace_id, trace_parent, trace_span
 from prohori.domain.exceptions import ValidationError
 from prohori.domain.safety.authorization import AuthorizedRemediation
 from prohori.domain.value_objects import ensure_aware
@@ -69,7 +70,7 @@ def view(row):
     return {
         "id": row.id,
         "version": row.version,
-        **{key: value for key, value in row.data.items() if key != "keys"},
+        **{key: value for key, value in row.data.items() if key not in {"keys", "trace_parent"}},
     }
 
 
@@ -102,6 +103,30 @@ class SqlSafetyAuthority:
         )
 
     async def start(self, incident_id, actor, key, dry_run, agent_session=None):
+        with trace_span(
+            "pipeline.decide",
+            attributes={
+                "prohori.stage": "decide",
+                "prohori.incident_id": incident_id,
+            },
+        ) as span:
+            try:
+                result = await self._start(incident_id, actor, key, dry_run, agent_session)
+            except (ToolRefusal, LookupError):
+                span.finish("refused")
+                raise
+            decision = result["decision"]
+            span.set(
+                **{
+                    "prohori.proposal_id": result.get("id") or result["proposal"]["id"],
+                    "prohori.status": decision["status"],
+                    "prohori.policy_version": POLICY,
+                }
+            )
+            span.finish(decision["status"])
+            return result
+
+    async def _start(self, incident_id, actor, key, dry_run, agent_session):
         async with self.database.session() as session, session.begin():
             control = await session.get(AgentControlRow, "global", with_for_update=True)
             if not control:
@@ -219,6 +244,30 @@ class SqlSafetyAuthority:
         )
 
     def _evaluate(self, data, now, control, snapshot, **checks):
+        proposal = data["proposal"]
+        with trace_span(
+            "safety.evaluate",
+            attributes={
+                "prohori.incident_id": proposal["incident_id"],
+                "prohori.proposal_id": proposal["id"],
+                "prohori.investigation_id": proposal["investigation_id"],
+                "prohori.policy_version": POLICY,
+                "prohori.provenance": proposal["provenance"],
+                "prohori.evidence_count": len(proposal["evidence_ids"]),
+            },
+        ) as span:
+            result = self._adjudicate(data, now, control, snapshot, **checks)
+            guards = result["guards"]
+            span.set(
+                **{
+                    "prohori.guards": ",".join(f"{g['id']}:{g['outcome']}" for g in guards),
+                    "prohori.guard_count": len(guards),
+                }
+            )
+            span.finish(result["status"])
+            return result
+
+    def _adjudicate(self, data, now, control, snapshot, **checks):
         controls = control.data | {"version": control.version}
         try:
             return adjudicate(
@@ -247,6 +296,8 @@ class SqlSafetyAuthority:
     @staticmethod
     def _event(session, row, kind, now):
         row.version += 1
+        if trace_parent():
+            row.data = row.data | {"trace_parent": trace_parent(), "trace_id": trace_id()}
         SqlReliabilityStore._event(
             session, row.id, row.version, kind, now, view(row), row.incident_id
         )
@@ -278,6 +329,11 @@ class SqlSafetyAuthority:
                         "at": event.occurred_at.isoformat(),
                         "version": event.aggregate_version,
                         "status": event.payload["decision"]["status"],
+                        **(
+                            {"trace_id": event.payload["trace_id"]}
+                            if "trace_id" in event.payload
+                            else {}
+                        ),
                     }
                     for event in events
                 ]
@@ -424,10 +480,28 @@ class SqlSafetyAuthority:
 
     async def command_in(self, session, identity, simulator) -> AuthorizedRemediation:
         """Re-evaluate Phase 6 inside the simulator's mutation transaction."""
+        with trace_span("safety.revalidate", attributes={"prohori.proposal_id": identity}) as span:
+            try:
+                action = await self._command_in(session, identity, simulator, span)
+            except (ToolRefusal, LookupError) as exc:
+                span.finish("refused", reason=str(exc) if isinstance(exc, ToolRefusal) else None)
+                raise
+            span.set(
+                **{
+                    "prohori.incident_id": action.incident_id,
+                    "prohori.provenance": action.provenance,
+                    "prohori.revision": action.revision,
+                }
+            )
+            span.finish("authorized")
+            return action
+
+    async def _command_in(self, session, identity, simulator, span: Span) -> AuthorizedRemediation:
         control = await session.get(AgentControlRow, "global", with_for_update=True)
         row = await session.get(SafetyProposalRow, identity, with_for_update=True)
         if row is None:
             raise LookupError("Safety proposal unavailable")
+        span.link(row.data.get("trace_parent"))
         proposal = row.data["proposal"]
         if (
             not control

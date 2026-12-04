@@ -1,0 +1,72 @@
+# Overlay after compose.yaml and infrastructure/compose.ha.yaml.
+# Use a dedicated Compose project. All host access is loopback-only.
+name: prohori-phase81
+x-demo-api: &demo-api
+  image: ${PHASE81_API_IMAGE:-prohori-phase81-backend:phase8}
+  build: !reset null
+  env_file: !reset []
+  environment:
+    PROHORI_DATABASE_URL: postgresql+asyncpg://prohori:prohori@postgres:5432/prohori
+    PROHORI_REMEDIATION_SIMULATOR_ENABLED: "true"
+    PROHORI_INVESTIGATION_DEMO_TOKEN: ${PHASE81_OPERATOR_TOKEN:?Provide an ephemeral development token}
+    PROHORI_REASONING_PROVIDER: ${PHASE81_REASONING_PROVIDER:-fault}
+    PROHORI_REASONING_FAULT_PROFILE: unavailable
+    PROHORI_TRACE_ACCEPTANCE: "true"
+    PROHORI_SLO_LIVE_INGESTION: "true"
+    PROHORI_SLO_SCHEDULED_SERVICES: "[]"
+  volumes:
+    - ./tmp/phase81/changes:/app/fixtures/changes:ro
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: prohori
+      POSTGRES_USER: prohori
+      POSTGRES_PASSWORD: prohori
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "prohori", "-d", "prohori"]
+    ports: !reset []
+  backend:
+    <<: *demo-api
+    image: ${PHASE81_API_A_IMAGE:-${PHASE81_API_IMAGE:-prohori-phase81-backend:phase8}}
+    env_file: !reset []
+    environment:
+      <<: &demo-env
+        PROHORI_REMEDIATION_SIMULATOR_ENABLED: "true"
+        PROHORI_INVESTIGATION_DEMO_TOKEN: ${PHASE81_OPERATOR_TOKEN:?Provide an ephemeral development token}
+        PROHORI_REASONING_PROVIDER: ${PHASE81_REASONING_PROVIDER:-fault}
+        PROHORI_REASONING_FAULT_PROFILE: unavailable
+        PROHORI_TRACE_ACCEPTANCE: "true"
+        PROHORI_SLO_LIVE_INGESTION: "true"
+        PROHORI_SLO_SCHEDULED_SERVICES: "[]"
+      PROHORI_DATABASE_URL: ${PHASE81_API_A_DATABASE_URL:-postgresql+asyncpg://prohori:prohori@postgres:5432/prohori}
+    ports: !override ["127.0.0.1:18201:8000"]
+  backend-b:
+    <<: *demo-api
+    ports: !override ["127.0.0.1:18202:8000"]
+  worker:
+    image: ${PHASE81_WORKER_IMAGE:-prohori-phase81-worker:phase8}
+    build: !reset null
+    env_file: !reset []
+    environment:
+      <<: *demo-env
+      PROHORI_INVESTIGATION_DEMO_TOKEN: ""
+    volumes:
+      - ./tmp/phase81/changes:/app/fixtures/changes:ro
+  migrate:
+    image: ${PHASE81_API_IMAGE:-prohori-phase81-backend:phase8}
+    build: !reset null
+    env_file: !reset []
+  haproxy:
+    ports: !override ["127.0.0.1:18200:8000"]
+  frontend:
+    image: ${PHASE81_FRONTEND_IMAGE:-prohori-phase81-frontend:phase8}
+    build: !reset null
+    ports: !override ["127.0.0.1:15273:80"]
+  otel-collector:
+    ports: !override ["127.0.0.1:14518:4318"]
+  prometheus:
+    ports: !reset []
+  loki:
+    ports: !reset []
+  tempo:
+    ports: !override ["127.0.0.1:13300:3200"]

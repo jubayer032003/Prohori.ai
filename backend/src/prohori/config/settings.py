@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     instance_id: str = Field(default="api-local", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
     strict_readiness: bool = False
     platform_ha: bool = False
+    trace_acceptance: bool = False
     simulator_faults_enabled: bool = False
     platform_slo_target: float = Field(default=0.999, gt=0, lt=1)
     database_url: str = "postgresql+asyncpg://prohori:prohori@localhost:5432/prohori"

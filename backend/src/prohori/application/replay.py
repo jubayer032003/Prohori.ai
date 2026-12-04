@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from prohori.adapters.fixtures.loader import FixtureLoader, ScenarioFixture
 from prohori.adapters.persistence import Database
 from prohori.adapters.persistence.models import EvidenceRow, ObservationRow, ReplaySessionRow
+from prohori.application.tracing import trace_id, trace_parent, trace_span
 from prohori.config import Settings
 
 
@@ -46,6 +47,7 @@ class ReplayService:
                     payload={
                         "provenance": fixture.manifest["provenance"],
                         "manifest": fixture.manifest,
+                        **({"trace_parent": trace_parent()} if trace_parent() else {}),
                     },
                 )
                 .on_conflict_do_nothing(index_elements=[ReplaySessionRow.idempotency_key])
@@ -89,16 +91,28 @@ class ReplayService:
             session_id = row.id
             scenario_id = row.scenario_id
             checkpoint = row.checkpoint
-        fixture = self.loader.load(scenario_id)
-        try:
-            await self._emit(session_id, fixture, checkpoint, started_at)
-        except Exception as exc:
-            async with self.database.session() as session, session.begin():
-                failed = await session.get(ReplaySessionRow, session_id, with_for_update=True)
-                if failed:
-                    failed.status = "degraded"
-                    failed.last_error = f"{type(exc).__name__}: {exc}"[:1000]
-            return True
+            origin = row.payload.get("trace_parent")
+        with trace_span(
+            "pipeline.collect",
+            new_trace=True,
+            links=(origin,),
+            attributes={
+                "prohori.stage": "collect",
+                "prohori.replay_id": session_id,
+            },
+        ) as span:
+            try:
+                fixture = self.loader.load(scenario_id)
+                span.set(**{"prohori.provenance": fixture.manifest["provenance"]})
+                await self._emit(session_id, fixture, checkpoint, started_at)
+                span.set(**{"prohori.evidence_count": len(fixture.records) - checkpoint})
+            except Exception as exc:
+                span.finish("degraded", error=True, reason=type(exc).__name__)
+                async with self.database.session() as session, session.begin():
+                    failed = await session.get(ReplaySessionRow, session_id, with_for_update=True)
+                    if failed:
+                        failed.status = "degraded"
+                        failed.last_error = f"{type(exc).__name__}: {exc}"[:1000]
         return True
 
     async def _emit(
@@ -129,6 +143,11 @@ class ReplayService:
                 row.status = "completed"
                 row.completed_at = datetime.now(UTC)
                 row.last_error = None
+                if trace_parent():
+                    row.payload = row.payload | {
+                        "collect_trace_parent": trace_parent(),
+                        "trace_id": trace_id(),
+                    }
 
     async def _persist_record(
         self,

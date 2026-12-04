@@ -3,8 +3,10 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Request, Response, status
+import httpx
+from fastapi import FastAPI, HTTPException, Path, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,6 +15,8 @@ from prohori.adapters.persistence import Database, SqlServiceRepository
 from prohori.adapters.persistence.alert_grouping import recent_alert_groups
 from prohori.adapters.persistence.platform import PlatformStore
 from prohori.adapters.telemetry.operational import OperationalTelemetry
+from prohori.adapters.telemetry.ports import LiveTraceQuery
+from prohori.adapters.telemetry.resilience import CircuitOpen
 from prohori.api.agent import router as agent_router
 from prohori.api.investigation import router as investigation_router
 from prohori.api.platform import exposition, platform_status
@@ -27,6 +31,7 @@ from prohori.api.schemas import (
     SystemStatusResponse,
 )
 from prohori.api.telemetry import router as telemetry_router
+from prohori.application.tracing import TraceContext, trace_span, tracing
 from prohori.bootstrap import build_container
 from prohori.config import Settings, get_settings
 
@@ -40,7 +45,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     resolved_database = container.database
     platform = PlatformStore(resolved_database)
     operational = OperationalTelemetry(
-        resolved.otlp_http_endpoint, "prohori-api", resolved.instance_id
+        resolved.otlp_http_endpoint,
+        "prohori-api",
+        resolved.instance_id,
+        acceptance=resolved.environment == "development" and resolved.trace_acceptance,
     )
 
     @asynccontextmanager
@@ -76,26 +84,56 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "OPTIONS"],
         allow_headers=["*"],
+        expose_headers=["X-Prohori-Instance", "X-Prohori-Trace-Id"],
     )
 
     @app.middleware("http")
     async def observe_requests(request: Request, call_next):
         started = time.monotonic()
-        timestamp = time.time_ns()
         response_code = 500
-        try:
+
+        async def handle():
+            nonlocal response_code
             response = await call_next(request)
-            response.headers["X-Prohori-Instance"] = resolved.instance_id
             response_code = response.status_code
+            response.headers["X-Prohori-Instance"] = resolved.instance_id
             return response
+
+        try:
+            if not request.url.path.startswith("/api/"):
+                return await handle()
+            parent = TraceContext.extract(request.headers.get("traceparent"))
+            with (
+                tracing(operational.submit),
+                trace_span("http.request", kind=2, parent=parent) as span,
+            ):
+                try:
+                    response = await handle()
+                    if span.context:
+                        response.headers["X-Prohori-Trace-Id"] = span.context.trace_id
+                    return response
+                except Exception as exc:
+                    span.finish("error", error=True, reason=type(exc).__name__)
+                    raise
+                finally:
+                    path = getattr(request.scope.get("route"), "path", "unmatched")
+                    span.name = f"{request.method} {path}"
+                    span.set(
+                        **{
+                            "http.request.method": request.method,
+                            "http.route": path,
+                            "http.response.status_code": response_code,
+                        }
+                    )
+                    if response_code >= 400 and span.outcome == "ok":
+                        span.finish(
+                            "error" if response_code >= 500 else "refused",
+                            error=response_code >= 500,
+                        )
         finally:
             path = getattr(request.scope.get("route"), "path", "unmatched")
             API_LATENCY.labels(path).observe(time.monotonic() - started)
             API_REQUESTS.labels(request.method, path, response_code).inc()
-            if path.startswith("/api/"):
-                operational.record(
-                    f"{request.method} {path}", timestamp, "error" if response_code >= 500 else "ok"
-                )
 
     @app.get("/metrics", include_in_schema=False)
     async def prometheus_metrics() -> Response:
@@ -150,6 +188,28 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             resolved.platform_ha,
             resolved.platform_slo_target,
         )
+
+    @app.get("/api/v1/platform/traces/{identity}", tags=["system"])
+    async def operational_trace(
+        identity: Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")],
+    ) -> dict:
+        adapter = container.trace_query
+        if not isinstance(adapter, LiveTraceQuery):
+            raise HTTPException(status_code=503, detail="Operational trace backend unavailable")
+        try:
+            async with asyncio.timeout(4):
+                result = await adapter.operational(identity)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                raise HTTPException(404, "Trace unavailable or sampled out") from exc
+            raise HTTPException(503, "Operational trace backend unavailable") from exc
+        except ValueError as exc:
+            raise HTTPException(422, "Trace identity or format is invalid") from exc
+        except (CircuitOpen, httpx.HTTPError, TimeoutError) as exc:
+            raise HTTPException(503, "Operational trace backend unavailable") from exc
+        if not result["spans"]:
+            raise HTTPException(404, "Operational trace unavailable or sampled out")
+        return result
 
     @app.get("/api/v1/platform/alert-groups", tags=["system"])
     async def alert_groups() -> dict:

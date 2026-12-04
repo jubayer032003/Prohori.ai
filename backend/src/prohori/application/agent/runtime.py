@@ -21,6 +21,7 @@ from prohori.application.agent.tools import (
     validate_claim,
 )
 from prohori.application.investigation import InvestigateIncident
+from prohori.application.tracing import trace_id, trace_span
 from prohori.domain.agent import (
     AgentLimits,
     AgentState,
@@ -314,13 +315,30 @@ class AgentRuntime:
         job = await self.store.claim(self.clock.now(), self.limits)
         if not job:
             return
-        started = time.monotonic()
         report = await self.investigations.store.get(job["investigation_id"])
+        with trace_span(
+            "agent.step",
+            new_trace=True,
+            links=(
+                job.get("trace_parent"),
+                report.get("trace_parent") if report else None,
+            ),
+            attributes={
+                "prohori.session_id": job["id"],
+                "prohori.incident_id": job["incident_id"],
+                "prohori.investigation_id": job["investigation_id"],
+            },
+        ) as span:
+            outcome = await self._advance(job, report)
+            span.finish(outcome)
+
+    async def _advance(self, job, report) -> AgentState:
+        started = time.monotonic()
         if not report or report["status"] == "failed":
             await self.store.finish(
                 job, {"reason": "investigation_unavailable"}, AgentState.DEGRADED, self.clock.now()
             )
-            return
+            return AgentState.DEGRADED
         limits = AgentLimits(**job["limits"])
         now = self.clock.now()
         context = build_context(job, report, limits, now)
@@ -333,7 +351,7 @@ class AgentRuntime:
             await self.store.finish(
                 job, {"reason": "fallback_disabled"}, AgentState.DEGRADED, self.clock.now()
             )
-            return
+            return AgentState.DEGRADED
         readiness = provider.readiness()
         provider_name = str(readiness["provider"])
         is_external = provider_name in _EXTERNAL_PROVIDERS
@@ -354,7 +372,7 @@ class AgentRuntime:
                 AgentState.EXHAUSTED,
                 self.clock.now(),
             )
-            return
+            return AgentState.EXHAUSTED
         estimated_call_tokens = est_input_tokens + context.output_tokens
         if is_external and estimated_call_tokens > max(
             0,
@@ -370,7 +388,7 @@ class AgentRuntime:
                 AgentState.EXHAUSTED,
                 self.clock.now(),
             )
-            return
+            return AgentState.EXHAUSTED
         if is_external:
             wait_seconds, rl_reason = await self.store.reserve_rate_limit(
                 provider_name, self.rate_limits, estimated_call_tokens, now
@@ -397,7 +415,7 @@ class AgentRuntime:
                         self.clock.now(),
                         next_run_at=self.clock.now() + timedelta(seconds=wait_seconds),
                     )
-                    return
+                    return AgentState.RUNNING
                 fallback_flag = bool(self.fallback and not job.get("using_fallback"))
                 await self.store.finish(
                     job,
@@ -415,7 +433,7 @@ class AgentRuntime:
                     AgentState.RUNNING if fallback_flag else AgentState.DEGRADED,
                     self.clock.now(),
                 )
-                return
+                return AgentState.RUNNING if fallback_flag else AgentState.DEGRADED
         model_cost = (
             (request_bytes, context.output_tokens, estimated_call_tokens)
             if is_external
@@ -426,13 +444,36 @@ class AgentRuntime:
             await self.store.finish(
                 job, {"reason": reservation}, AgentState.EXHAUSTED, self.clock.now()
             )
-            return
+            return AgentState.EXHAUSTED
         model_start = time.monotonic()
-        try:
-            async with asyncio.timeout(min(context.remaining["seconds"], limits.model_seconds)):
-                reply = await provider.decide(context)
-        except TimeoutError:
-            reply = ReasoningReply(provider_name, readiness.get("model"), "timeout")
+        with trace_span(
+            "gen_ai.chat",
+            kind=3 if is_external else 1,
+            attributes={
+                "gen_ai.operation.name": "chat",
+                "gen_ai.provider.name": provider_name,
+                "gen_ai.request.model": readiness.get("model"),
+                "prohori.session_id": job["id"],
+                "prohori.incident_id": job["incident_id"],
+                "prohori.step": context.step,
+                "prohori.fallback": bool(job.get("using_fallback")),
+                "prohori.estimated_input_tokens": est_input_tokens if is_external else None,
+            },
+        ) as invocation:
+            try:
+                async with asyncio.timeout(min(context.remaining["seconds"], limits.model_seconds)):
+                    reply = await provider.decide(context)
+            except TimeoutError:
+                reply = ReasoningReply(provider_name, readiness.get("model"), "timeout")
+            invocation.set(
+                **{
+                    "gen_ai.response.model": reply.model,
+                    "gen_ai.usage.input_tokens": reply.input_tokens if is_external else None,
+                    "gen_ai.usage.output_tokens": reply.output_tokens if is_external else None,
+                }
+            )
+            if reply.status != "available":
+                invocation.finish(reply.status, error=True, reason=reply.status)
         actual_total = (
             (reply.input_tokens + reply.output_tokens)
             if reply.input_tokens is not None and reply.output_tokens is not None
@@ -450,6 +491,7 @@ class AgentRuntime:
             )
         event: dict[str, Any] = {
             "input_digest": fingerprint(asdict(context)),
+            **({"trace_id": trace_id()} if trace_id() else {}),
             "step": context.step,
             "provider": reply.provider,
             "model": reply.model,
@@ -512,6 +554,17 @@ class AgentRuntime:
             outcome = await self._tool(job, report, limits, context, reply, event)
             event["tool_ms"] = int((time.monotonic() - tool_start) * 1000)
         event["duration_ms"] = int((time.monotonic() - started) * 1000)
+        if event.get("fallback"):
+            with trace_span(
+                "agent.fallback",
+                attributes={
+                    "prohori.session_id": job["id"],
+                    "prohori.step": context.step,
+                    "prohori.provider": reply.provider,
+                    "prohori.fallback": True,
+                },
+            ) as fallback:
+                fallback.finish("scheduled", reason=event.get("reason"))
         await self.store.finish(job, event, outcome, self.clock.now(), next_run_at=next_run_at)
         logger.info(
             "agent session=%s incident=%s step=%s provider=%s outcome=%s",
@@ -521,6 +574,7 @@ class AgentRuntime:
             reply.provider,
             outcome,
         )
+        return outcome
 
     async def _tool(
         self,
@@ -544,6 +598,21 @@ class AgentRuntime:
             }
             else "unknown_tool"
         )
+        with trace_span(
+            "agent.tool",
+            attributes={
+                "prohori.tool": event["tool"],
+                "prohori.session_id": job["id"],
+                "prohori.incident_id": job["incident_id"],
+                "prohori.step": context.step,
+                "prohori.provider": reply.provider,
+                "prohori.tool_authorized": False,
+                "prohori.tool_execution": "not_started",
+            },
+        ) as attempt:
+            return await self._execute_tool(job, report, limits, context, call, event, attempt)
+
+    async def _execute_tool(self, job, report, limits, context, call, event, attempt) -> AgentState:
         try:
             args = validate_call(call, report, context.autonomy, limits.result_limit)
             event["arguments"] = sanitize(args)
@@ -553,16 +622,25 @@ class AgentRuntime:
             denied = await self.store.reserve(job, self.clock.now(), tool=(call.name, key))
             if denied:
                 event.update(reason=denied, rejected=True)
+                attempt.finish("rejected", reason=denied)
                 return (
                     AgentState.EXHAUSTED
                     if denied in {"duplicate_call", "tool_calls", "per_tool"}
                     else AgentState.PAUSED
                 )
             remaining = (datetime.fromisoformat(job["deadline"]) - self.clock.now()).total_seconds()
+            attempt.set(**{"prohori.tool_authorized": True, "prohori.tool_execution": "started"})
             async with asyncio.timeout(min(limits.tool_seconds, max(0, remaining))):
                 result = await self.tools.execute(
                     call.name, args, report, set(job["observed"]), limits.result_limit
                 )
+            attempt.set(
+                **{
+                    "prohori.tool_execution": "executed",
+                    "prohori.evidence_count": len(result.evidence_ids),
+                    "prohori.status": result.state,
+                }
+            )
             payload = sanitize(result.data)
             if len(canonical(payload).encode()) > min(9000, limits.context_bytes // 2):
                 if result.outcome == AgentState.WAITING_FOR_REVIEW:
@@ -580,6 +658,15 @@ class AgentRuntime:
             return result.outcome
         except ToolRefusal as exc:
             event.update(reason=str(exc), rejected=True)
+            attempt.finish("rejected", reason=str(exc))
         except TimeoutError:
             event.update(reason="tool_timeout", rejected=True)
+            attempt.set(**{"prohori.tool_execution": "timed_out"})
+            attempt.finish("timeout", error=True, reason="tool_timeout")
+        except asyncio.CancelledError:
+            attempt.set(**{"prohori.tool_execution": "cancelled"})
+            raise
+        except Exception:
+            attempt.set(**{"prohori.tool_execution": "failed"})
+            raise
         return AgentState.RUNNING

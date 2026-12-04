@@ -1,4 +1,4 @@
-import type { ReplaySession, Scenario, Service, SloConfiguration, SystemStatus, TelemetryResult, TelemetryStatus } from "../types/api";
+import type { OperationalTrace, ReplaySession, Scenario, Service, SloConfiguration, SystemStatus, TelemetryResult, TelemetryStatus } from "../types/api";
 import type { CounterEvaluation, Evaluation, Incident } from "../pages/Reliability";
 import type { Investigation } from "../types/investigation";
 import type { AgentControl, AgentEvent, AgentSession, AgentStatus, AgentTool } from "../types/agent";
@@ -29,6 +29,7 @@ async function post<T>(path: string, body: unknown, method = "POST", extraHeader
 
 export const api = {
   platformAlertGroups: () => request<import("../pages/Platform").AlertGroups>("/api/v1/platform/alert-groups"),
+  operationalTrace: (id: string) => request<OperationalTrace>(`/api/v1/platform/traces/${encodeURIComponent(id)}`),
   platformHealth: () => request<import("../pages/Platform").PlatformHealth>("/api/v1/platform/health"),
   remediationStatus: () => request<{ enabled: boolean; provenance: string }>("/api/v1/remediation/status"),
   remediationSagas: () => request<import("../types/remediation").Saga[]>("/api/v1/remediation/sagas"),
@@ -36,7 +37,7 @@ export const api = {
   remediationStart: (id: string, token: string) => post<import("../types/remediation").Saga>(`/api/v1/remediation/authorizations/${encodeURIComponent(id)}/execute`, {}, "POST", { "X-Operator-Token": token }),
   remediationReview: (id: string, payload: unknown, token: string) => post<import("../types/remediation").Saga>(`/api/v1/remediation/sagas/${encodeURIComponent(id)}/review`, payload, "POST", { "X-Operator-Token": token }),
   safetyEvaluations: () => request<import("../types/safety").SafetyEvaluation[]>("/api/v1/safety/evaluations"),
-  safetyHistory: (id: string) => request<import("../types/safety").SafetyEvaluation & { history: Array<{ type: string; at: string; version: number; status: string }> }>(`/api/v1/safety/evaluations/${encodeURIComponent(id)}`),
+  safetyHistory: (id: string) => request<import("../types/safety").SafetyEvaluation & { history: Array<{ type: string; at: string; version: number; status: string; trace_id?: string }> }>(`/api/v1/safety/evaluations/${encodeURIComponent(id)}`),
   safetyProposal: (incident: string, token: string) => post(`/api/v1/incidents/${encodeURIComponent(incident)}/remediation-proposals`, {}, "POST", { "X-Operator-Token": token }),
   safetyEvaluate: (id: string, token: string) => post(`/api/v1/remediation-proposals/${encodeURIComponent(id)}/evaluate`, {}, "POST", { "X-Operator-Token": token }),
   safetyApproval: (id: string, body: unknown, token: string) => post(`/api/v1/remediation-proposals/${encodeURIComponent(id)}/approval`, body, "POST", { "X-Operator-Token": token }),

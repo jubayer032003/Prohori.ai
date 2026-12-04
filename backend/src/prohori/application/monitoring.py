@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from prohori.application.reliability import ReliabilityService
+from prohori.application.tracing import trace_span
 from prohori.domain.entities.models import DomainEvent
 from prohori.domain.ports.contracts import Clock, Notification
 
@@ -96,12 +97,21 @@ class Monitor:
             if batch is None or batch.watermark >= cutoff:
                 return
             end = min(cutoff, batch.watermark + timedelta(minutes=2))
-            try:
-                scan = await self.source.scan(batch.watermark - self.lateness, end)
-            except Exception as exc:
-                batch.fail(type(exc).__name__)
-                return
-            await batch.accept(scan, end, now)
+            with trace_span(
+                "pipeline.collect",
+                attributes={
+                    "prohori.stage": "collect",
+                    "prohori.provenance": "live",
+                },
+            ) as span:
+                try:
+                    scan = await self.source.scan(batch.watermark - self.lateness, end)
+                except Exception as exc:
+                    batch.fail(type(exc).__name__)
+                    span.finish("unavailable", error=True, reason=type(exc).__name__)
+                    return
+                await batch.accept(scan, end, now)
+                span.set(**{"prohori.evidence_count": len(scan.observations)})
 
     async def evaluate(self) -> None:
         now = self.clock.now()

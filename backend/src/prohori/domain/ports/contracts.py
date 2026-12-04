@@ -44,7 +44,9 @@ class ChangeEvent(Protocol):
 
 
 class Remediation(Protocol):
-    async def enqueue(self, proposal_id: str, actor: str, dry_run: bool) -> dict:
+    async def enqueue(
+        self, proposal_id: str, actor: str, dry_run: bool, key: str | None = None
+    ) -> dict:
         """Resolve current durable authorization and queue an idempotent Saga."""
         ...
 

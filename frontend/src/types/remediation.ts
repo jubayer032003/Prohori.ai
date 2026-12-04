@@ -1,4 +1,5 @@
 export interface Saga {
+  trace_id?: string;
   id: string;
   proposal_id: string;
   version: number;
@@ -35,5 +36,5 @@ export interface Saga {
       coverage_seconds: number;
     } | null;
   };
-  events?: { kind: string; at: string; version: number; details: { reason?: string; status: string } }[];
+  events?: { kind: string; at: string; version: number; details: { reason?: string; status: string; trace_id?: string } }[];
 }

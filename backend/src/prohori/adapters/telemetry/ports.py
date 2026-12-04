@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime
 from typing import Any
 
 from prohori.adapters.fixtures.loader import FixtureLoader
-from prohori.adapters.telemetry.client import TelemetryGateway
+from prohori.adapters.telemetry.client import TelemetryGateway, _otel_identifier, _otlp_attributes
+from prohori.application.tracing import safe_attributes
 from prohori.domain.entities import EvidenceGap, LogEvidence, MetricEvidence, TraceEvidence
 from prohori.domain.value_objects import ServiceId
 
@@ -94,6 +96,61 @@ class LiveTraceQuery:
                     )
                 )
         return tuple(evidence), _gaps(result["gaps"])
+
+    async def operational(self, identity: str) -> dict:
+        """Retrieve a bounded operational trace with schema-filtered attributes."""
+        document = await self.gateway.trace_document(identity)
+        spans = []
+        limit = min(self.gateway.settings.telemetry_query_limit, 100)
+        for batch in document.get("batches", document.get("resourceSpans", [])):
+            resource = _otlp_attributes(batch.get("resource", {}).get("attributes", []))
+            service = resource.get("service.name")
+            if service not in {"prohori-api", "prohori-worker"}:
+                continue
+            instance = resource.get("service.instance.id", "")
+            if not isinstance(instance, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", instance):
+                instance = "unknown"
+            for scope in batch.get("scopeSpans", []):
+                if scope.get("scope", {}).get("name") != "prohori.operational":
+                    continue
+                for span in scope.get("spans", []):
+                    name = span.get("name", "")
+                    if not isinstance(name, str) or not re.fullmatch(
+                        r"[a-zA-Z0-9_./{} -]{1,120}", name
+                    ):
+                        continue
+                    details = _otlp_attributes(span.get("attributes", []))
+                    span_id = _otel_identifier(span.get("spanId"))
+                    if not span_id:
+                        continue
+                    spans.append(
+                        {
+                            "service": service,
+                            "instance": instance,
+                            "name": name,
+                            "span_id": span_id,
+                            "parent_span_id": _otel_identifier(span.get("parentSpanId")) or None,
+                            "start_unix_nano": str(span["startTimeUnixNano"]),
+                            "duration_ns": int(span["endTimeUnixNano"])
+                            - int(span["startTimeUnixNano"]),
+                            "status": span.get("status", {}).get("code", "STATUS_CODE_UNSET"),
+                            "outcome": details.get("prohori.outcome")
+                            if re.fullmatch(
+                                r"[a-z_]{1,48}", str(details.get("prohori.outcome", ""))
+                            )
+                            else "unknown",
+                            "attributes": safe_attributes(details),
+                            "links": [
+                                {"trace_id": trace_ref, "span_id": span_ref}
+                                for link in span.get("links", [])[:4]
+                                if (trace_ref := _otel_identifier(link.get("traceId"), 32))
+                                and (span_ref := _otel_identifier(link.get("spanId")))
+                            ],
+                        }
+                    )
+                    if len(spans) >= limit:
+                        return {"trace_id": identity, "spans": spans, "truncated": True}
+        return {"trace_id": identity, "spans": spans, "truncated": False}
 
 
 class FixtureTelemetryQuery:

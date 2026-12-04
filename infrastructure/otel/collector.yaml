@@ -46,6 +46,11 @@ processors:
         type: status_code
         status_code:
           status_codes: [ERROR]
+      - name: isolated-development-acceptance
+        type: string_attribute
+        string_attribute:
+          key: prohori.trace_profile
+          values: [isolated_acceptance]
       - name: baseline
         type: probabilistic
         probabilistic:

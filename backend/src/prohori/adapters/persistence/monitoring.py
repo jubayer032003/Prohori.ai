@@ -20,6 +20,7 @@ from prohori.adapters.persistence.monitoring_models import (
 )
 from prohori.adapters.persistence.reliability_models import ReliabilityPolicyRow
 from prohori.application.monitoring import Scan, ScheduledEvaluation
+from prohori.application.tracing import trace_parent
 from prohori.domain.entities.models import DomainEvent
 from prohori.domain.ports.contracts import Clock
 
@@ -37,6 +38,7 @@ class SqlBatch:
         services = set(await self.session.scalars(select(ServiceRow.id)))
         observations, evidence = [], []
         self.cursor.rejected += scan.rejected
+        parent = trace_parent()
         for row in scan.observations:
             if row.service not in services:
                 self.cursor.rejected += 1
@@ -49,6 +51,7 @@ class SqlBatch:
                 "original_timestamp": row.occurred_at.isoformat(),
                 "ingestion_unix_ns": row.received_ns,
                 "processing_timestamp": now.isoformat(),
+                **({"collect_trace_parent": parent} if parent else {}),
             }
             observations.append(
                 {

@@ -4,7 +4,9 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-root = Path("tmp/phase71").resolve()
+from environment import project, root
+
+root = root.resolve()
 infra = root / "infra"
 infra.mkdir(exist_ok=False)
 docker = "docker"
@@ -45,7 +47,7 @@ export = {
     "before": baseline,
     "after": degraded,
     "effective_at": effective.isoformat(),
-    "repository": "phase71-isolated-infrastructure",
+    "repository": f"{project}-isolated-infrastructure",
     "path": "workload.json",
     "commit": revision,
     "author": "development-operator",
@@ -68,7 +70,7 @@ subprocess.run(
     [
         docker,
         "exec",
-        "prohori-phase71-backend-1",
+        f"{project}-backend-1",
         "python",
         "-m",
         "prohori.worker.simulator_seed",

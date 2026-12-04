@@ -1,4 +1,5 @@
 export interface SafetyEvaluation {
+  trace_id?: string;
   id: string;
   version: number;
   proposal: {

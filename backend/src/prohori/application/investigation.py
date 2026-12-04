@@ -6,6 +6,7 @@ from typing import Protocol
 from prohori.application.pipeline.contracts import StageResult
 from prohori.application.reliability import ReliabilityStore, serial
 from prohori.application.reliability_observe import ObserveReliability
+from prohori.application.tracing import trace_id, trace_parent, trace_span
 from prohori.domain.attribution.investigation import (
     MECHANISM_POLICY_VERSION,
     Change,
@@ -266,6 +267,24 @@ class InvestigateIncident:
         evaluation = await self.reliability.evaluation(evaluation_id)
         if not job or not evaluation:
             raise LookupError("Investigation input unavailable")
+        with trace_span(
+            "investigation.run",
+            new_trace=True,
+            links=(
+                job.get("trace_parent"),
+                evaluation.get("trace_parent"),
+            ),
+            attributes={
+                "prohori.incident_id": job["incident_id"],
+                "prohori.investigation_id": identity,
+                "prohori.evaluation_id": evaluation_id,
+                "prohori.replay_id": evaluation["replay"],
+                "prohori.provenance": "replay" if evaluation["replay"] else "observed",
+            },
+        ):
+            return await self._correlate_and_attribute(job, evaluation, version)
+
+    async def _correlate_and_attribute(self, job, evaluation, version):
         window = evaluation["window"]
         end = datetime.fromisoformat(window["end"])
         start = max(
@@ -300,8 +319,32 @@ class InvestigateIncident:
             start - timedelta(hours=self.budget.history_hours),
             self.budget,
         )
-        evidence = await self.correlate_stage.execute(context)
-        decision = self.attribute_stage.execute(context, evidence)
+        identifiers = {
+            "prohori.incident_id": job["incident_id"],
+            "prohori.investigation_id": job["id"],
+            "prohori.evaluation_id": evaluation["id"],
+            "prohori.replay_id": evaluation["replay"],
+            "prohori.policy_version": evaluation["policy_version"],
+            "prohori.provenance": "replay" if evaluation["replay"] else "observed",
+        }
+        with trace_span(
+            "pipeline.correlate", attributes=identifiers | {"prohori.stage": "correlate"}
+        ) as span:
+            evidence = await self.correlate_stage.execute(context)
+            span.set(**{"prohori.evidence_count": len(evidence.signals)})
+            span.finish("evidence_gaps" if evidence.gaps else "correlated")
+        with trace_span(
+            "pipeline.attribute", attributes=identifiers | {"prohori.stage": "attribute"}
+        ) as span:
+            decision = self.attribute_stage.execute(context, evidence)
+            span.set(
+                **{
+                    "prohori.evidence_count": len(evidence.signals),
+                    "prohori.candidate_count": len(decision.candidates),
+                    "prohori.policy_version": MECHANISM_POLICY_VERSION,
+                }
+            )
+            span.finish("proposed" if decision.proposal else "abstained", reason=decision.reason)
         graph = [
             GraphRelationship(link.left, link.right, "CORRELATES_WITH", link.basis)
             for link in evidence.links
@@ -350,5 +393,10 @@ class InvestigateIncident:
                 "graph": [asdict(edge) for edge in graph],
                 "mechanism_policy_version": MECHANISM_POLICY_VERSION,
                 "decision": asdict(decision),
+                **(
+                    {"trace_parent": trace_parent(), "trace_id": trace_id()}
+                    if trace_parent()
+                    else {}
+                ),
             }
         )

@@ -10,8 +10,10 @@ scraped individually by Prometheus. The API and worker emit operational spans an
 logs through the existing Collector using a bounded buffer and batch size. Export failure
 drops the affected telemetry instead of blocking incident work. Worker poll spans cover
 ingestion, evaluation, investigation, agent, safety expiry, remediation and notifications
-where those functions are enabled. Fine-grained spans for every internal tool, provider
-and database call remain open.
+where those functions are enabled. Actual pipeline work, safety decisions, agent tool
+attempts and reasoning calls emit correlated spans. Internal database call drilldowns
+remain open. See [distributed tracing](distributed-tracing.md) for context links, sampling,
+exact trace lookup and the allowed fields.
 
 The worker writes a database heartbeat every five seconds in HA mode. The independently
 scraped timestamp lets Prometheus detect stale or missing heartbeat. Platform availability

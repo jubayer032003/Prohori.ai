@@ -2,10 +2,17 @@
 
 ## Phase 8 — partial
 
-The HA overlay is deployed and active API failover was measured. The platform has a
-local availability SLO, a worker dead-man's switch, and Section 14B alert rules.
-The worker and Collector recovered in local interruption experiments. Full internal
-acceptance remains open. See [Phase 8 validation](verification/phase-8-validation.md).
+The Phase 8 core is verified for Phase 9 development. Phase 8.1 exercised authorized
+remediation through both API replicas while one replica was stopped, a compatible
+application-image rollback, and real Collector and Tempo traces for the seven
+implemented pipeline stages. The local availability SLO, worker dead-man's switch and
+three Section 14B alert rules remain available. The all-options regression passed.
+
+Full internal acceptance remains open. Learn is planned for Phase 10. The native
+release-controller rollback path, full SLO window and external notification delivery are
+tracked in the [deferred acceptance register](deferred-acceptance.md).
+See the [Phase 8.1 validation and handoff](verification/phase-8.1-validation.md) and
+[Phase 8 baseline results](verification/phase-8-validation.md).
 
 ## Phase 7.1 — partial
 

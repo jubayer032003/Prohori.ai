@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import ExitStack
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from uuid import uuid4
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from prohori.adapters.persistence.agent_models import AgentBase, AgentControlRow
 from prohori.adapters.persistence.models import (
     EventStoreRow,
+    IdempotencyRecordRow,
     IncidentProjectionRow,
     IncidentRow,
     InvestigationRow,
@@ -18,6 +20,7 @@ from prohori.adapters.persistence.reliability import SqlReliabilityStore
 from prohori.adapters.persistence.safety import SafetyProposalRow
 from prohori.adapters.persistence.simulated_targets import SimulatedTargetRow, value_at
 from prohori.application.agent.tools import ToolRefusal, fingerprint, sanitize
+from prohori.application.tracing import trace_id, trace_parent, trace_span
 from prohori.domain.lifecycle.incident import IncidentStatus, transition
 from prohori.domain.remediation import assess_recovery, restore_fields
 from prohori.domain.safety.authorization import AuthorizedRemediation
@@ -42,7 +45,11 @@ def public(row):
         "proposal_id": row.proposal_id,
         "version": row.version,
         "status": row.status,
-        **{key: item for key, item in row.data.items() if key != "commands"},
+        **{
+            key: item
+            for key, item in row.data.items()
+            if key not in {"commands", "trace_parent", "review_trace_parent", "sync_trace_parent"}
+        },
     }
 
 
@@ -73,18 +80,54 @@ class SqlRemediationSaga:
                 "status": row.status,
                 "command_digest": row.data["authorization"]["action_digest"],
                 **details,
+                **({"trace_id": trace_id()} if trace_id() else {}),
             },
             row.data["authorization"]["incident_id"],
         )
 
-    async def enqueue(self, proposal_id, actor, dry_run):
+    async def enqueue(self, proposal_id, actor, dry_run, key=None):
+        with trace_span(
+            "pipeline.remediate.plan",
+            attributes={
+                "prohori.stage": "remediate",
+                "prohori.proposal_id": proposal_id,
+            },
+        ) as span:
+            try:
+                result = await self._enqueue(proposal_id, actor, dry_run, key)
+            except (ToolRefusal, LookupError):
+                span.finish("refused")
+                raise
+            authorization = result["authorization"]
+            span.set(
+                **{
+                    "prohori.saga_id": result["id"],
+                    "prohori.status": result["status"],
+                    "prohori.incident_id": authorization["incident_id"],
+                    "prohori.policy_version": authorization["policy_version"],
+                    "prohori.provenance": result["provenance"],
+                }
+            )
+            return result
+
+    async def _enqueue(self, proposal_id, actor, dry_run, key):
         async with self.database.session() as session, session.begin():
             await session.get(AgentControlRow, "global", with_for_update=True)
+            request_key = fingerprint(("remediation.execute", actor, key)) if key else None
+            signature = fingerprint((proposal_id, dry_run))
+            prior = await session.get(IdempotencyRecordRow, request_key) if request_key else None
+            if prior and prior.request_hash != signature:
+                raise ToolRefusal("idempotency_key_reused")
+
             existing = await session.scalar(
                 select(RemediationSagaRow).where(RemediationSagaRow.proposal_id == proposal_id)
             )
+            if prior and (not existing or prior.response.get("saga_id") != existing.id):
+                raise ToolRefusal("remediation_receipt_state_unavailable")
             if existing:
-                return public(existing)
+                if request_key and not prior and not dry_run:
+                    self._remember(session, request_key, signature, existing.id, self.clock.now())
+                return public(existing) | ({"dry_run": True} if dry_run else {})
             action = await self.safety.command_in(session, proposal_id, self.simulator)
             proposal = await session.get(SafetyProposalRow, proposal_id)
             investigation = await session.get(
@@ -116,11 +159,18 @@ class SqlRemediationSaga:
                         "diff_digest": fingerprint(desired),
                     },
                     "commands": {},
+                    **(
+                        {"trace_parent": trace_parent(), "trace_id": trace_id()}
+                        if trace_parent()
+                        else {}
+                    ),
                 },
             )
             if dry_run:
                 return public(row) | {"dry_run": True}
             session.add(row)
+            if request_key:
+                self._remember(session, request_key, signature, row.id, now)
             self._event(
                 session,
                 row,
@@ -129,6 +179,18 @@ class SqlRemediationSaga:
                 {"actor": actor, "pull_request": row.data["pull_request"]},
             )
             return public(row)
+
+    @staticmethod
+    def _remember(session, key, signature, identity, now):
+        session.add(
+            IdempotencyRecordRow(
+                key=key,
+                operation="remediation.execute",
+                request_hash=signature,
+                response={"saga_id": identity},
+                created_at=now,
+            )
+        )
 
     async def demonstrate_controller(self, identity: str, revision: str, *, recover: bool) -> None:
         """Inject independent controller behavior in an explicitly isolated simulator."""
@@ -239,7 +301,8 @@ class SqlRemediationSaga:
                     row.status = "waiting_for_ci" if action == "approve" else "cancelled"
                     row.data = row.data | {
                         "pull_request": row.data["pull_request"]
-                        | {"status": action, "reviewer": actor}
+                        | {"status": action, "reviewer": actor},
+                        **({"review_trace_parent": trace_parent()} if trace_parent() else {}),
                     }
             elif action == "cancel" and row.status in {
                 "waiting_for_review",
@@ -248,7 +311,11 @@ class SqlRemediationSaga:
                 "blocked",
             }:
                 if not dry_run:
-                    compensated = await self._discard_desired(session, row, control)
+                    with trace_span(
+                        "remediate.compensate", expected=(ToolRefusal,)
+                    ) as compensation:
+                        compensated = await self._discard_desired(session, row, control)
+                        compensation.finish("compensated" if compensated else "unchanged")
                     row.status = "compensated" if compensated else "cancelled"
             else:
                 raise ToolRefusal("invalid_saga_transition")
@@ -291,39 +358,72 @@ class SqlRemediationSaga:
 
     async def work_once(self):
         now = self.clock.now()
-        async with self.database.session() as session, session.begin():
-            control = await session.get(AgentControlRow, "global", with_for_update=True)
-            row = await session.scalar(
-                select(RemediationSagaRow)
-                .where(
-                    RemediationSagaRow.status.in_(
-                        ("waiting_for_review", "waiting_for_ci", "waiting_for_sync", "verifying")
-                    ),
-                    RemediationSagaRow.due_at <= now,
+        with ExitStack() as observer:
+            async with self.database.session() as session, session.begin():
+                control = await session.get(AgentControlRow, "global", with_for_update=True)
+                row = await session.scalar(
+                    select(RemediationSagaRow)
+                    .where(
+                        RemediationSagaRow.status.in_(
+                            (
+                                "waiting_for_review",
+                                "waiting_for_ci",
+                                "waiting_for_sync",
+                                "verifying",
+                            )
+                        ),
+                        RemediationSagaRow.due_at <= now,
+                    )
+                    .order_by(RemediationSagaRow.due_at, RemediationSagaRow.id)
+                    .limit(1)
+                    .with_for_update(skip_locked=True)
                 )
-                .order_by(RemediationSagaRow.due_at, RemediationSagaRow.id)
-                .limit(1)
-                .with_for_update(skip_locked=True)
-            )
-            if not row:
-                return
-            if row.status == "waiting_for_review":
-                row.status = "blocked"
-                row.data = row.data | {"reason": "authorization_expired_waiting_for_review"}
-                self._event(
-                    session, row, "remediation_blocked", now, {"reason": row.data["reason"]}
+                if not row:
+                    return
+                verification = row.status == "verifying"
+                stage = "verify" if verification else "remediate"
+                span = observer.enter_context(
+                    trace_span(
+                        f"pipeline.{stage}",
+                        new_trace=True,
+                        links=(
+                            row.data.get("trace_parent"),
+                            row.data.get("review_trace_parent"),
+                            row.data.get("sync_trace_parent"),
+                        ),
+                        attributes={
+                            "prohori.stage": stage,
+                            "prohori.saga_id": row.id,
+                            "prohori.incident_id": row.data["authorization"]["incident_id"],
+                            "prohori.proposal_id": row.proposal_id,
+                            "prohori.policy_version": row.data["authorization"]["policy_version"],
+                            "prohori.provenance": row.data["provenance"],
+                            "prohori.phase": row.status,
+                        },
+                    )
                 )
-                return
-            if row.status == "verifying":
-                await self._verify(session, row, now)
-                return
-            try:
-                action = await self._current(session, row)
-                target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
-                expected = restore_fields(target.data["applied"], action)
-                if fingerprint(expected) != row.data["pull_request"]["diff_digest"]:
-                    raise ToolRefusal("approved_diff_changed")
-                if row.status == "waiting_for_ci":
+                await self._advance(session, row, control, now)
+                span.set(**{"prohori.status": row.status})
+                if row.status in {"blocked", "compensated", "needs_review"}:
+                    span.finish(row.status, reason=row.data.get("reason"))
+
+    async def _advance(self, session, row, control, now):
+        if row.status == "waiting_for_review":
+            row.status = "blocked"
+            row.data = row.data | {"reason": "authorization_expired_waiting_for_review"}
+            self._event(session, row, "remediation_blocked", now, {"reason": row.data["reason"]})
+            return
+        if row.status == "verifying":
+            await self._verify(session, row, now)
+            return
+        try:
+            action = await self._current(session, row)
+            target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
+            expected = restore_fields(target.data["applied"], action)
+            if fingerprint(expected) != row.data["pull_request"]["diff_digest"]:
+                raise ToolRefusal("approved_diff_changed")
+            if row.status == "waiting_for_ci":
+                with trace_span("remediate.stage_desired", expected=(ToolRefusal,)):
                     if target.data["owner_saga"] is not None:
                         raise ToolRefusal("desired_state_busy")
                     revision = fingerprint((action.revision, action.action_digest, expected))
@@ -346,6 +446,7 @@ class SqlRemediationSaga:
                         {"revision": revision, "ci": "passed"},
                     )
                     return
+            with trace_span("remediate.sync", expected=(ToolRefusal, LookupError)) as sync:
                 if (
                     target.data["owner_saga"] != row.id
                     or target.data["desired"] != expected
@@ -366,6 +467,7 @@ class SqlRemediationSaga:
                     "sync": "applied",
                     "applied_at": now.isoformat(),
                     "applied_revision": target.revision,
+                    **({"sync_trace_parent": trace_parent()} if trace_parent() else {}),
                 }
                 await self._incident(
                     session,
@@ -385,27 +487,30 @@ class SqlRemediationSaga:
                     now,
                     {"revision": target.revision},
                 )
-            except (ValueError, LookupError) as exc:
-                reason = (
-                    str(exc)
-                    if isinstance(exc, ToolRefusal)
-                    else "configuration_precondition_failed"
-                )
-                compensated = False
-                if row.status == "waiting_for_sync" and control and not control.data["stopped"]:
-                    try:
+                sync.set(**{"prohori.revision": target.revision})
+        except (ValueError, LookupError) as exc:
+            reason = (
+                str(exc) if isinstance(exc, ToolRefusal) else "configuration_precondition_failed"
+            )
+            compensated = False
+            if row.status == "waiting_for_sync" and control and not control.data["stopped"]:
+                try:
+                    with trace_span(
+                        "remediate.compensate", expected=(ToolRefusal,)
+                    ) as compensation:
                         compensated = await self._discard_desired(session, row, control)
-                    except ToolRefusal as compensation_error:
-                        reason = str(compensation_error)
-                row.status = "compensated" if compensated else "blocked"
-                row.data = row.data | {"reason": reason}
-                self._event(
-                    session,
-                    row,
-                    "remediation_compensated" if compensated else "remediation_blocked",
-                    now,
-                    {"reason": reason},
-                )
+                        compensation.finish("compensated" if compensated else "unchanged")
+                except ToolRefusal as compensation_error:
+                    reason = str(compensation_error)
+            row.status = "compensated" if compensated else "blocked"
+            row.data = row.data | {"reason": reason}
+            self._event(
+                session,
+                row,
+                "remediation_compensated" if compensated else "remediation_blocked",
+                now,
+                {"reason": reason},
+            )
 
     async def _incident(self, session, row, steps, now, closure=None):
         identity = row.data["authorization"]["incident_id"]
@@ -456,30 +561,52 @@ class SqlRemediationSaga:
     async def _verify(self, session, row, now):
         target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
         applied = datetime.fromisoformat(row.data["applied_at"])
-        # Round up so the complete post-change window never includes pre-change requests.
+        # A whole closed window must begin after the persisted applied revision.
         minutes = (self.hold_seconds + 59) // 60
-        end = now - self.observation_lag
-        if self.observation_lag:
-            end = end.replace(second=0, microsecond=0)
-        if end < applied + timedelta(minutes=minutes):
-            row.due_at = now + timedelta(seconds=15)
-            return
-        scope = row.data["verification_scope"]
-        try:
-            async with asyncio.timeout(4):
-                evaluation = await self.reliability.evaluate_configured(
-                    scope["service"],
-                    route=scope["route"],
-                    replay=scope["replay"],
-                    end=end,
-                    minutes=minutes,
-                    dry_run=True,
+        with trace_span(
+            "verify.hold", attributes={"prohori.hold_seconds": self.hold_seconds}
+        ) as hold:
+            end = now - self.observation_lag
+            if self.observation_lag:
+                end = end.replace(second=0, microsecond=0)
+            if end < applied + timedelta(minutes=minutes):
+                hold.finish("waiting")
+                row.due_at = now + timedelta(seconds=15)
+                return
+            with trace_span("verify.cause_removal") as cause:
+                cause_removed = self._cause_applied(target, row)
+                cause.set(**{"prohori.cause_removed": cause_removed})
+                cause.finish("removed" if cause_removed else "present")
+            scope = row.data["verification_scope"]
+            with trace_span("verify.symptom_resolution") as symptom:
+                try:
+                    async with asyncio.timeout(4):
+                        evaluation = await self.reliability.evaluate_configured(
+                            scope["service"],
+                            route=scope["route"],
+                            replay=scope["replay"],
+                            end=end,
+                            minutes=minutes,
+                            dry_run=True,
+                        )
+                except (LookupError, ValueError, TimeoutError) as exc:
+                    symptom.set(**{"prohori.reason": type(exc).__name__})
+                    evaluation = {}
+                if evaluation.get("policy_version") != scope["policy_version"]:
+                    evaluation = {}
+                decision = assess_recovery(cause_removed, evaluation, self.hold_seconds)
+                symptom.set(
+                    **{
+                        "prohori.symptoms_resolved": decision.symptoms_resolved,
+                        "prohori.evidence_count": len(decision.evidence_ids),
+                        "prohori.evaluation_id": evaluation.get("id"),
+                    }
                 )
-        except (LookupError, ValueError, TimeoutError):
-            evaluation = {}
-        if evaluation.get("policy_version") != scope["policy_version"]:
-            evaluation = {}
-        decision = assess_recovery(self._cause_applied(target, row), evaluation, self.hold_seconds)
+                symptom.finish(decision.status)
+            hold.set(
+                **{"prohori.coverage_seconds": evaluation.get("window", {}).get("coverage_seconds")}
+            )
+            hold.finish(decision.status)
         row.data = row.data | {
             "verification": asdict(decision)
             | {
@@ -502,6 +629,19 @@ class SqlRemediationSaga:
         self._event(session, row, "remediation_recovery_evaluated", now, row.data["verification"])
 
     async def _close(self, session, row, actor, rationale, dry_run):
+        with trace_span(
+            "verify.closure_eligibility",
+            attributes={"prohori.saga_id": row.id},
+            links=(row.data.get("sync_trace_parent"),),
+        ) as closure_span:
+            try:
+                await self._close_verified(session, row, actor, rationale, dry_run)
+            except ToolRefusal:
+                closure_span.finish("refused")
+                raise
+            closure_span.finish("eligible")
+
+    async def _close_verified(self, session, row, actor, rationale, dry_run):
         target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
         if row.status != "verified" or not self._cause_applied(target, row):
             raise ToolRefusal("verified_recovery_required")

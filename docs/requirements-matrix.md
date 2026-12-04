@@ -17,11 +17,14 @@ remains tracked in [deferred acceptance](deferred-acceptance.md).
 | R10 | Mechanism attribution across four change sources and variants | attribution strategies/adapters | 4 | partial: four source searches and mechanism-specific ranking verified for development inputs; native integrations and complete variant checks open |
 | R11 | Git-native remediation Saga through PR, approval, CI and sync | PostgreSQL simulator, `adapters/git` | 7 | partial: persisted simulated review/CI/sync and real isolated Git preview; automated Git merge and remote PR open |
 | R12 | Cause removed and symptom resolved, separately, with hold | Verify stage | 9 | partial: deployed exact applied state and independent 300-second symptom hold verified; controller-native mechanism proof, sustaining-failure analysis and scope variants remain open |
-| R13 | Platform OTel, own SLO and dead-man switch | Platform health API, independent probe and alert rules | 8 | partial: local operational telemetry, health and alert checks verified. Detailed stage/tool/provider coverage and external notification remain open. |
+| R13 | Platform OTel, own SLO and dead-man switch | Platform health API, independent probe and alert rules | 8–8.1 | partial: three local alerts and linked Tempo traces for seven implemented stages, actual tools and provider calls verified. Learn, sustained SLO coverage and external notification remain open. |
 | R14 | Calibration, post-incident review and correction reuse | attribution review, Learn stage | 11 | partial: operator review history and versioned corrections; calibration and reuse open |
 | R15 | Bounded typed-tool agent with human checkpoints and trajectory | `application/agent`, Reasoning port | 5.1 | partial: durable loop, typed tool registry, Groq Cloud (`openai/gpt-oss-120b`) live verification, OpenAI transport, shared rate limiting, request-driven evidence refresh, control policy and human checkpoints. Official organizer fixture acceptance remains open. |
 | R16 | Input/tool/output/policy/budget guardrails outside model | `application/agent/tools.py`, `domain/safety` | 6–8 | partial: independent agent gateway, token reservations and operational guard chain; live authority and organizer acceptance remain open |
-| R17 | Two API replicas with active checks, separate worker, shared store | HA Compose overlay and PostgreSQL | 8 | partial: measured failover and cross-replica replay idempotency. Remediation replay during failure and verified rollout rollback remain open. |
+| R17 | Two API replicas with active checks, separate worker, shared store | HA Compose overlay and PostgreSQL | 8–8.1 | implemented: Part II replica-loss test verified one cross-replica Saga and one authorized mutation, with shared outbox and recovered service. Compatible application-image rollback also verified. The broader Section 14A controller path is tracked in DEFER-016. |
+
+See the [Phase 8.1 validation record](verification/phase-8.1-validation.md) for the measured
+R13 and R17 scope and the Phase 9 API handoff.
 
 ## Scenario coverage plan
 

@@ -34,10 +34,10 @@ async def status(request: Request) -> dict:
 
 @router.post("/authorizations/{identity}/execute", status_code=202)
 async def execute(
-    request: Request, identity: Identifier, payload: StartInput, _key: Key, token: Token = None
+    request: Request, identity: Identifier, payload: StartInput, key: Key, token: Token = None
 ) -> dict:
     actor = demo_actor(request, token)
-    return await command(service(request).enqueue(identity, actor, payload.dry_run))
+    return await command(service(request).enqueue(identity, actor, payload.dry_run, key))
 
 
 @router.get("/sagas")

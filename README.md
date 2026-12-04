@@ -146,10 +146,10 @@ Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations re
 
 ## Current limitations
 
-No official fixture pack was present. Bundled attribution inputs are specification-derived.
-Full Phase 4 acceptance, credentialed model acceptance, remediation, verification and multi-instance load balancing
-remain open. `/ready` fails when
-PostgreSQL is unavailable; `/health` remains process liveness.
+Bundled attribution inputs are specification-derived. Official fixtures, sustained
+multi-service load, controller-native GitOps and full scenario acceptance remain open in
+the [deferred acceptance register](docs/deferred-acceptance.md).
+`/ready` checks PostgreSQL and schema compatibility. `/health` reports process liveness.
 
 ### Deployed remediation demonstration
 
@@ -159,5 +159,8 @@ Use the separate Compose project documented in [Phase 7.1 validation](docs/verif
 
 Use the [HA Compose overlay](docs/high-availability.md) for two FastAPI replicas behind HAProxy
 with one worker and shared PostgreSQL. Browse the Platform health panel on the existing
-frontend. See the [validation record](docs/verification/phase-8-validation.md) for measured
-failover, alert behavior and remaining acceptance.
+frontend. The local Phase 8.1 run verified one authorized simulated change across API
+replicas, a compatible application-image rollback and linked traces for seven pipeline
+stages. See the [Phase 8.1 validation](docs/verification/phase-8.1-validation.md),
+[distributed tracing contract](docs/distributed-tracing.md) and
+[deferred acceptance register](docs/deferred-acceptance.md).

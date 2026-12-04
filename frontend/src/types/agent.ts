@@ -82,6 +82,7 @@ export interface AgentSession {
 }
 
 export interface AgentEvent {
+  trace_id?: string;
   kind: string;
   version: number;
   at: string;

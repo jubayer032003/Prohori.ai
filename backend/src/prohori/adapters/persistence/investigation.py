@@ -13,6 +13,7 @@ from prohori.adapters.persistence.models import (
 )
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
 from prohori.application.investigation import Review
+from prohori.application.tracing import trace_parent
 from prohori.domain.exceptions import InvalidTransition
 from prohori.domain.lifecycle.incident import IncidentStatus, transition
 
@@ -98,7 +99,10 @@ class SqlInvestigationStore:
                 version=1,
                 attempts=0,
                 created_at=now,
-                data={"context": context},
+                data={
+                    "context": context,
+                    **({"trace_parent": trace_parent()} if trace_parent() else {}),
+                },
             )
             session.add(row)
             SqlReliabilityStore._event(

@@ -181,7 +181,8 @@ class SqlReliabilityStore:
             catalog = await session.get(ServiceRow, service)
             if catalog is None:
                 raise LookupError("Unknown service")
-            if replay and not await session.get(ReplaySessionRow, replay):
+            replay_row = await session.get(ReplaySessionRow, replay) if replay else None
+            if replay and not replay_row:
                 raise LookupError("Unknown replay session")
             statement = (
                 select(ObservationRow, EvidenceRow)
@@ -212,6 +213,18 @@ class SqlReliabilityStore:
                     "Observation limit exceeded. Use a narrower service or replay scope."
                 )
             dependencies = (await session.scalars(select(ServiceDependencyRow))).all()
+        collection_parent = (
+            replay_row.payload.get("collect_trace_parent")
+            if replay_row
+            else next(
+                (
+                    record.payload["collect_trace_parent"]
+                    for record, _ in reversed(rows)
+                    if record.payload.get("collect_trace_parent")
+                ),
+                None,
+            )
+        )
         attempts, coverage = [], []
         seen = set()
         for row, evidence in rows:
@@ -242,6 +255,7 @@ class SqlReliabilityStore:
             attempts,
             coverage,
             [(row.upstream_id, row.downstream_id, row.user_visible) for row in dependencies],
+            collection_parent,
         )
 
     async def save(self, result: dict, detection: Detection | None) -> dict:

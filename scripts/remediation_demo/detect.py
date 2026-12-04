@@ -2,9 +2,9 @@ import json
 import secrets
 import time
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import httpx
+from environment import api_origin, collector, root
 
 nonce = secrets.token_hex(8)
 trace = secrets.token_hex(16)
@@ -36,7 +36,7 @@ def rsrc(service):
 
 
 def transmit(client, signal, payload):
-    client.post(f"http://127.0.0.1:14318/v1/{signal}", json=payload).raise_for_status()
+    client.post(f"{collector}/{signal}", json=payload).raise_for_status()
 
 
 with httpx.Client(timeout=10) as c:
@@ -186,7 +186,7 @@ with httpx.Client(timeout=10) as c:
     )
     print("Submitted live development telemetry", nonce, flush=True)
     time.sleep(max(0, (end - datetime.now(UTC)).total_seconds() + 21))
-    api = "http://127.0.0.1:18000/api/v1"
+    api = f"{api_origin}/api/v1"
 
     def get(path):
         return c.get(api + path).raise_for_status().json()
@@ -226,9 +226,7 @@ with httpx.Client(timeout=10) as c:
     while time.monotonic() < deadline:
         found = get(f"/investigations/{started['id']}")
         if found["status"] not in ("queued", "running"):
-            Path("tmp/phase71/investigation.json").write_text(
-                json.dumps(found, indent=2)
-            )
+            (root / "investigation.json").write_text(json.dumps(found, indent=2))
             print(
                 "Live result",
                 found["id"],

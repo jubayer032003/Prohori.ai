@@ -37,6 +37,7 @@ export interface Signal {
   attributes: Record<string, string | number>;
 }
 export interface Investigation {
+  trace_id?: string;
   id: string;
   incident_id: string;
   status: string;

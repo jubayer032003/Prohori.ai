@@ -1,12 +1,12 @@
 import asyncio
 import logging
 import signal
-import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 
 from prohori.adapters.persistence.platform import PlatformStore
 from prohori.adapters.telemetry.operational import OperationalTelemetry
+from prohori.application.tracing import trace_span
 from prohori.bootstrap import build_container
 
 logging.basicConfig(level=logging.INFO)
@@ -17,18 +17,14 @@ async def poll(
     name: str,
     operation: Callable[[], Awaitable[None]],
     stop: asyncio.Event,
-    telemetry: OperationalTelemetry,
     interval: int = 2,
 ) -> None:
     while not stop.is_set():
-        started = time.time_ns()
         try:
-            await operation()
+            with trace_span(f"worker.poll.{name}"):
+                await operation()
         except Exception as exc:
             logger.warning("%s failed: %s", name, type(exc).__name__)
-            telemetry.record(name, started, "error")
-        else:
-            telemetry.record(name, started, "ok")
         with suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=interval)
 
@@ -49,7 +45,11 @@ async def run() -> None:
             with suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=5)
     telemetry = OperationalTelemetry(
-        container.settings.otlp_http_endpoint, "prohori-worker", "scheduler"
+        container.settings.otlp_http_endpoint,
+        "prohori-worker",
+        "scheduler",
+        acceptance=container.settings.environment == "development"
+        and container.settings.trace_acceptance,
     )
     monitor = container.monitoring
     operations = [
@@ -65,17 +65,14 @@ async def run() -> None:
     if monitor.services:
         operations.append(("evaluation", monitor.evaluate))
     async with telemetry.running():
-        await dispatch(container, stop, telemetry, operations)
+        await dispatch(container, stop, operations)
 
 
-async def dispatch(container, stop, telemetry, operations) -> None:
-    tasks = [
-        asyncio.create_task(poll(name, operation, stop, telemetry))
-        for name, operation in operations
-    ]
+async def dispatch(container, stop, operations) -> None:
+    tasks = [asyncio.create_task(poll(name, operation, stop)) for name, operation in operations]
     if container.settings.strict_readiness:
         store = PlatformStore(container.database)
-        tasks.append(asyncio.create_task(poll("heartbeat", store.heartbeat, stop, telemetry, 5)))
+        tasks.append(asyncio.create_task(poll("heartbeat", store.heartbeat, stop, 5)))
     try:
         logger.info("Worker initialized; telemetry replay dispatcher active")
         while not stop.is_set():
