@@ -1,11 +1,15 @@
+import asyncio
+import time
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from sqlalchemy.exc import SQLAlchemyError
 
 from prohori.adapters.persistence import Database, SqlServiceRepository
+from prohori.api.agent import router as agent_router
 from prohori.api.investigation import router as investigation_router
 from prohori.api.reliability import router as reliability_router
 from prohori.api.schemas import (
@@ -49,6 +53,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.reliability = container.reliability
     app.state.monitoring = container.monitoring
     app.state.investigations = container.investigations
+    app.state.agent = container.agent
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
@@ -59,14 +64,23 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.middleware("http")
     async def observe_requests(request: Request, call_next):
-        with API_LATENCY.labels(request.url.path).time():
-            response = await call_next(request)
-        API_REQUESTS.labels(request.method, request.url.path, response.status_code).inc()
+        started = time.monotonic()
+        response = await call_next(request)
+        path = getattr(request.scope.get("route"), "path", "unmatched")
+        API_LATENCY.labels(path).observe(time.monotonic() - started)
+        API_REQUESTS.labels(request.method, path, response.status_code).inc()
         return response
 
     @app.get("/metrics", include_in_schema=False)
     async def prometheus_metrics() -> Response:
-        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+        agent_metrics = b""
+        with suppress(SQLAlchemyError, TimeoutError):
+            async with asyncio.timeout(0.5):
+                values = await container.agent.store.metrics()
+                agent_metrics = "".join(
+                    f"prohori_agent_{key} {value}\n" for key, value in values.items()
+                ).encode()
+        return Response(generate_latest() + agent_metrics, media_type=CONTENT_TYPE_LATEST)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
@@ -155,5 +169,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(telemetry_router)
     app.include_router(reliability_router)
     app.include_router(investigation_router)
+    app.include_router(agent_router)
 
     return app

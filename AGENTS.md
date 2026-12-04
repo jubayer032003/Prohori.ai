@@ -35,6 +35,7 @@ Keep SLOs, burn tiers, exclusions, retry rules, safety policy, autonomy, agent b
 - Every write tool must support dry-run, typed arguments, least privilege and an idempotency key. Never promise exactly-once external effects; document at-least-once delivery plus deduplication.
 - No raw shell, cluster write, destructive Git operation, unbounded retry or irreversible automatic remediation.
 - Keep investigation inputs scoped to a persisted evaluation and replay session. Preserve unknown and partial source coverage. Require compatible, linked metric, log and trace evidence before proposing exact attribution. Keep operator review versioned and append-only.
+- Keep provider credentials server-side and reasoning data separate from trusted instructions. Reserve model and tool budgets durably before consuming them, and recheck the control version before persisting proposals.
 
 ## Testing and changes
 

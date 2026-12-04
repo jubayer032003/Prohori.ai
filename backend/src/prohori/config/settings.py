@@ -1,16 +1,39 @@
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import AliasChoices, BaseModel, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from prohori.domain.agent import AgentLimits
 from prohori.domain.guardrails import AgentBudget
 from prohori.domain.safety import SafetyPolicy
 from prohori.domain.slo import BurnRateTier, LowTrafficPolicy, SLOConfiguration
 from prohori.domain.value_objects import AutonomyLevel
 
 
+class AgentLimitSettings(BaseModel):
+    steps: int = Field(default=16, ge=1, le=40)
+    model_calls: int = Field(default=16, ge=1, le=40)
+    tool_calls: int = Field(default=16, ge=1, le=40)
+    per_tool: int = Field(default=3, ge=1, le=8)
+    duplicates: int = Field(default=1, ge=1, le=3)
+    errors: int = Field(default=4, ge=1, le=12)
+    seconds: int = Field(default=180, ge=10, le=600)
+    model_seconds: int = Field(default=15, ge=1, le=45)
+    tool_seconds: int = Field(default=4, ge=1, le=15)
+    context_bytes: int = Field(default=22_000, ge=8_000, le=48_000)
+    input_units: int = Field(default=230_000, ge=8_000, le=1_000_000)
+    output_tokens: int = Field(default=600, ge=32, le=2000)
+    output_total: int = Field(default=9600, ge=32, le=80_000)
+    result_limit: int = Field(default=12, ge=3, le=25)
+    concurrent: int = Field(default=2, ge=1, le=4)
+    review_seconds: int = Field(default=900, ge=10, le=86_400)
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file="../.env", env_prefix="PROHORI_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file="../.env", env_prefix="PROHORI_", extra="ignore", populate_by_name=True
+    )
 
     environment: str = "development"
     database_url: str = "postgresql+asyncpg://prohori:prohori@localhost:5432/prohori"
@@ -45,6 +68,21 @@ class Settings(BaseSettings):
     investigation_seconds: int = Field(default=18, ge=5, le=45)
     investigation_candidates: int = Field(default=20, ge=2, le=40)
     investigation_demo_token: SecretStr | None = None
+    reasoning_provider: Literal["rules", "openai", "fault"] = "rules"
+    reasoning_fallback: bool = True
+    reasoning_fault_profile: str = Field(default="mixed", pattern=r"^[a-z-]{1,40}$")
+    llm_model: str = Field(default="", pattern=r"^[a-zA-Z0-9_.:-]{0,100}$")
+    llm_api_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("PROHORI_LLM_API_KEY", "OPENAI_API_KEY")
+    )
+    agent_auto_severities: list[Literal["SEV-1", "SEV-2", "SEV-3"]] = Field(
+        default_factory=list, max_length=3
+    )
+    agent_limits: AgentLimitSettings = Field(default_factory=AgentLimitSettings)
+
+    @property
+    def runtime_limits(self) -> AgentLimits:
+        return AgentLimits(**self.agent_limits.model_dump())
 
     @property
     def slo(self) -> SLOConfiguration:

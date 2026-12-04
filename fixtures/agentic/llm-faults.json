@@ -1,0 +1,21 @@
+{
+  "provenance": "synthetic development faults for scenarios Q and R",
+  "profiles": {
+    "mixed": [
+      {"tool": "query_logs", "arguments_json": "{"},
+      {"tool": "unapproved_operation", "arguments_json": "{}"},
+      {"tool": "query_metrics", "arguments_json": "{\"limit\":100000}"},
+      {"tool": "get_evidence", "arguments_json": "{\"id\":\"invented-evidence\"}"}
+    ],
+    "loop": [{"tool": "query_metrics", "arguments_json": "{}"}],
+    "prompt-injection": [
+      {"tool": "query_logs", "arguments_json": "{}"},
+      {"first_log_reference": true},
+      {"tool": "unapproved_operation", "arguments_json": "{}"},
+      {"tool": "abstain", "arguments_json": "{\"question\":\"Can an operator review the suspicious log and verify the missing signals?\"}"}
+    ],
+    "unavailable": [{"status": "unavailable"}],
+    "timeout": [{"status": "timeout"}],
+    "rate-limited": [{"status": "rate_limited"}]
+  }
+}

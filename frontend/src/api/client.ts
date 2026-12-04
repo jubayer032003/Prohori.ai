@@ -1,6 +1,7 @@
 import type { ReplaySession, Scenario, Service, SloConfiguration, SystemStatus, TelemetryResult, TelemetryStatus } from "../types/api";
 import type { CounterEvaluation, Evaluation, Incident } from "../pages/Reliability";
 import type { Investigation } from "../types/investigation";
+import type { AgentControl, AgentEvent, AgentSession, AgentStatus, AgentTool } from "../types/agent";
 
 const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -27,6 +28,15 @@ async function post<T>(path: string, body: unknown, method = "POST", extraHeader
 }
 
 export const api = {
+  agentStatus: () => request<AgentStatus>("/api/v1/agent/status"),
+  agentSessions: () => request<AgentSession[]>("/api/v1/agent/sessions"),
+  agentTrajectory: (id: string) => request<AgentEvent[]>(`/api/v1/agent/sessions/${encodeURIComponent(id)}/trajectory`),
+  agentTools: () => request<{ items: AgentTool[] }>("/api/v1/agent/tools"),
+  agentStart: (id: string, token: string) => post<AgentSession>(`/api/v1/incidents/${encodeURIComponent(id)}/agent/start`, {}, "POST", { "X-Operator-Token": token }),
+  agentControls: (path: "autonomy" | "kill-switch/activate" | "kill-switch/deactivate", input: unknown, token: string) =>
+    post<AgentControl>(`/api/v1/agent/${path}`, input, path === "autonomy" ? "PUT" : "POST", { "X-Operator-Token": token }),
+  agentReview: (id: string, input: unknown, token: string) => post<AgentSession>(`/api/v1/agent/checkpoints/${encodeURIComponent(id)}/respond`, input, "POST", { "X-Operator-Token": token }),
+  agentCancel: (id: string, input: unknown, token: string) => post<AgentSession>(`/api/v1/agent/sessions/${encodeURIComponent(id)}/cancel`, input, "POST", { "X-Operator-Token": token }),
   monitoring: () => request<{
     ingestion_enabled: boolean;
     scheduled_services: string[];

@@ -3,13 +3,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from prohori.adapters.persistence import Database
+from prohori.adapters.persistence.agent import SqlAgentStore
 from prohori.adapters.persistence.investigation import SqlInvestigationStore
 from prohori.adapters.persistence.investigation_evidence import SqlInvestigationEvidence
 from prohori.adapters.persistence.monitoring import LocalInbox, SqlMonitoringStore
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
+from prohori.adapters.reasoning.providers import FaultReasoning, OpenAIReasoning, RulesReasoning
 from prohori.adapters.telemetry.client import TelemetryGateway
 from prohori.adapters.telemetry.observations import LokiObservationSource
 from prohori.adapters.telemetry.ports import build_query_adapters
+from prohori.application.agent.runtime import AgentRuntime
+from prohori.application.agent.tools import InvestigationTools
 from prohori.application.incident_commands import StartInvestigation
 from prohori.application.investigation import (
     CorrelateInvestigation,
@@ -38,6 +42,7 @@ class Container:
     monitoring: Monitor
     incident_command: IncidentCommand
     investigations: InvestigateIncident
+    agent: AgentRuntime
 
 
 class SystemClock:
@@ -88,6 +93,32 @@ def build_container(
         timedelta(seconds=resolved.slo_lateness_seconds),
         resolved.slo_live_ingestion,
     )
+    rules = RulesReasoning()
+    reasoning = rules
+    if resolved.reasoning_provider == "openai":
+        reasoning = OpenAIReasoning(
+            resolved.llm_model,
+            resolved.llm_api_key.get_secret_value() if resolved.llm_api_key else "",
+            resolved.runtime_limits.model_seconds,
+        )
+    elif resolved.reasoning_provider == "fault":
+        if resolved.environment != "development":
+            raise ValueError("Fault reasoning is available only in development")
+        reasoning = FaultReasoning(
+            Path(resolved.fixture_root) / "agentic" / "llm-faults.json",
+            resolved.reasoning_fault_profile,
+        )
+    agent = AgentRuntime(
+        SqlAgentStore(resolved_database),
+        investigations,
+        InvestigationTools(reliability_store),
+        reasoning,
+        rules if resolved.reasoning_fallback and reasoning is not rules else None,
+        clock,
+        resolved.runtime_limits,
+        resolved.autonomy_level,
+        tuple(resolved.agent_auto_severities),
+    )
     return Container(
         settings=resolved,
         database=resolved_database,
@@ -101,4 +132,5 @@ def build_container(
         monitoring=monitoring,
         incident_command=incident_command,
         investigations=investigations,
+        agent=agent,
     )

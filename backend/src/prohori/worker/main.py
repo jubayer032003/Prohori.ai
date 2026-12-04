@@ -32,6 +32,7 @@ async def run() -> None:
     tasks.append(
         asyncio.create_task(poll("investigation", container.investigations.work_once, stop))
     )
+    tasks.append(asyncio.create_task(poll("reasoning-agent", container.agent.work_once, stop)))
     if monitor.ingest:
         tasks.append(asyncio.create_task(poll("ingestion", monitor.acquire, stop)))
     if monitor.services:

@@ -1,16 +1,15 @@
 from datetime import datetime
 from typing import Protocol
 
+from prohori.domain.agent import ReasoningInput, ReasoningReply
 from prohori.domain.attribution.investigation import Change, ChangeScope, Coverage
 from prohori.domain.entities.models import (
-    Attribution,
     AuditEvent,
     DomainEvent,
     EvidenceGap,
     Incident,
     LogEvidence,
     MetricEvidence,
-    RecoveryPlan,
     RemediationAction,
     SafetyDecision,
     TraceEvidence,
@@ -57,11 +56,9 @@ class Remediation(Protocol):
 
 
 class Reasoning(Protocol):
-    async def propose_attribution(
-        self, incident: Incident, evidence_ids: tuple[str, ...]
-    ) -> Attribution | EvidenceGap: ...
+    async def decide(self, request: ReasoningInput) -> ReasoningReply: ...
 
-    async def propose_plan(self, incident: Incident) -> RecoveryPlan | EvidenceGap: ...
+    def readiness(self) -> dict[str, str | None]: ...
 
 
 class Notification(Protocol):

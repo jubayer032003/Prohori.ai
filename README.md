@@ -34,6 +34,12 @@ replay `attribution-overflow` or `attribution-blind-spot`, set the minimum to 10
 evaluation before selecting the resulting incident. See [Attribution engine](docs/attribution-engine.md)
 and [Phase 4 verification](docs/verification/phase-4-validation.md).
 
+Use **AI Agent** to follow bounded investigation sessions and review their proposals. Rules reasoning
+works locally. For OpenAI, set `PROHORI_REASONING_PROVIDER=openai`, `PROHORI_LLM_MODEL` and a private
+`OPENAI_API_KEY` before starting the backend and worker. Configure a private
+`PROHORI_INVESTIGATION_DEMO_TOKEN` for the development operator controls. See [Agent operations](docs/agent-operations.md)
+and [Phase 5 verification](docs/verification/phase-5-validation.md).
+
 ## Docker setup
 
 Requirements: Docker with Compose v2.
@@ -129,6 +135,6 @@ Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations re
 ## Current limitations
 
 No official fixture pack was present. Bundled attribution inputs are specification-derived.
-Full Phase 4 acceptance, AI behavior, remediation, verification and multi-instance load balancing
+Full Phase 4 acceptance, credentialed model acceptance, remediation, verification and multi-instance load balancing
 remain open. `/ready` fails when
 PostgreSQL is unavailable; `/health` remains process liveness.

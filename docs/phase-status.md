@@ -1,5 +1,12 @@
 # Phase Status
 
+## Phase 5 — partial
+
+The bounded agent runs as a durable worker, reads scoped Phase 4 evidence and records tool calls,
+guard decisions and operator checkpoints. OpenAI transport, deterministic rules and development
+fault providers are selectable. Provider acceptance with real credentials remains open.
+See [Phase 5 validation](verification/phase-5-validation.md) for tested boundaries.
+
 ## Phase 4 — partial
 
 The deterministic investigation workflow consumes persisted reliability evaluations. It records
