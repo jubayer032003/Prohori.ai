@@ -1,5 +1,15 @@
 # Phase Status
 
+## Phase 11 — verified (comprehensive internal specification acceptance; external boundaries preserved)
+
+Verified on 2026-12-05 (UTC+6). Closes every internally achievable R1–R17 acceptance gap without rebuilding the hexagonal monolith or redesigning the UI (`No model retraining performed`):
+
+- **Learning Quality & Attribution Root Fixes (`kolapata-eval-v2`)**: Fixed `correlate()` same-service reporter linking and `rank()` non-change completeness (`domain/attribution/investigation.py`); expanded evaluation benchmark to 14 independent cases (`eval-f1a3e872540039ea6c194f02`, Tempo `e21f55e74d08d317c33b4067ef52be3a`, `10/10` exact, `1.0` precision, `1` intentional pre-learning tie, `model_retraining=false`).
+- **Full Scenario A–R & Variant Matrix**: Executed `18 / 18` live A–R scenarios (`55 / 55` checks) + Scenario `B` repeatability (`run-b-087af4c77b2c4faf`) and added `test_specification_variants.py` (19 oracle tests).
+- **External 72h Backfill, Live Exemplars, Adapters & Opt-In Suites**: Added and verified `query_counter_history` (`scripts/verify_external_72h_backfill.py`, real Prometheus `v3.16.0` TSDB blocks), `query_exemplars` + `/api/v1/telemetry/exemplars` (`scripts/verify_live_exemplars.py`), `WebhookNotificationAdapter`, and `GitHubPullRequestAdapter` contracts. All opt-in live integration suites (`TELEMETRY_INTEGRATION=1`, `MONITORING_HISTORY=1`, `MONITORING_INTEGRATION=1`) and a 4-service live monitoring pilot passed.
+- **HA Chaos, Configs & Live Browser Audit**: API replica failover (`20/20`), worker restart recovery, `promtool check config/rules/test rules`, `otelcol-contrib validate`, controlled Live AI Groq run (`agent-4eff1c5942834fdba6e123b16328a5e7`), and 17-route + Journey A–I browser verification passed cleanly with `L0` and default simulator disabled preserved.
+- See [Phase 11 Validation](verification/phase-11-validation.md), [Requirements Final Acceptance](verification/requirements-final-acceptance.md), [Scenario Acceptance Results](verification/scenario-acceptance-results.md), [Chaos Final Acceptance](verification/chaos-final-acceptance.md), and [Learning Final Evaluation](verification/learning-final-evaluation.md).
+
 ## Phase 10 — implemented (specification-derived operational learning & R14 verification)
 
 Verified on 2026-12-05 (UTC+6). Completes the eighth lifecycle stage (**Learn**) for `R14` with evidence-grounded operational learning, bounded cross-incident knowledge reuse, attribution evaluation, and **zero model retraining** (`model_retraining=false`):

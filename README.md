@@ -164,9 +164,7 @@ Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations re
 
 ## Current limitations
 
-Bundled attribution inputs are specification-derived. Official fixtures, sustained
-multi-service load, controller-native GitOps and full scenario acceptance remain open in
-the [deferred acceptance register](docs/deferred-acceptance.md).
+Bundled scenario fixtures (`A–R`) are `specification-derived`. Internal Phase 11 verification ([requirements final acceptance](docs/verification/requirements-final-acceptance.md), [Phase 11 validation](docs/verification/phase-11-validation.md), [learning evaluation](docs/verification/learning-final-evaluation.md), and [chaos acceptance](docs/verification/chaos-final-acceptance.md)) verified external 72h Prometheus TSDB backfill (`scripts/verify_external_72h_backfill.py`), live exemplars (`/api/v1/telemetry/exemplars`), 18/18 A–R scenarios, allowlisted webhook & remote GitHub PR adapters, HA failover, and `kolapata-eval-v2` (`14` cases, `model_retraining=false`). External organizer fixtures, remote GitHub PR credentials, controller-native Kubernetes/Argo CD, external webhook secrets, and production-scale load remain tracked in the [deferred acceptance register](docs/deferred-acceptance.md).
 `/ready` checks PostgreSQL and schema compatibility. `/health` reports process liveness.
 
 ### Deployed remediation demonstration

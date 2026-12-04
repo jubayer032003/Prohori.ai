@@ -57,7 +57,7 @@ LEARNING_EXECUTION_FAILURES = Counter(
     ("operation",),
 )
 
-DATASET_VERSION = "kolapata-eval-v1"
+DATASET_VERSION = "kolapata-eval-v2"
 DATASET_PROVENANCE = "specification-derived"
 
 
@@ -349,8 +349,239 @@ def _build_evaluation_cases() -> tuple[EvaluationCaseSpec, ...]:
             ),
         ),
         EvaluationCaseSpec(
+            case_id="eval-case-deadline-timeout",
+            title="VirtualService deadline reduction (504 UT)",
+            category="supported_attribution",
+            service="checkout-api",
+            expected_mechanism="deadline_exceeded",
+            expected_target="merchant-webhook",
+            sufficient_evidence=True,
+            history_complete=True,
+            signals=(
+                _sig(
+                    "ev-c9-m",
+                    "metric",
+                    "checkout-api",
+                    {
+                        "name": "upstream_rq_timeout",
+                        "value": 27,
+                        "upstream_service": "merchant-webhook",
+                        "request_id": "req-c9",
+                    },
+                ),
+                _sig(
+                    "ev-c9-l",
+                    "log",
+                    "checkout-api",
+                    {
+                        "status_code": 504,
+                        "response_flags": "UT",
+                        "reporter": "source",
+                        "upstream_service": "merchant-webhook",
+                        "request_id": "req-c9",
+                        "trace_id": "tr-c9",
+                        "object_kind": "VirtualService",
+                        "object_namespace": "merchants",
+                        "object_name": "merchant-webhook",
+                    },
+                ),
+                _sig(
+                    "ev-c9-t",
+                    "trace",
+                    "checkout-api",
+                    {
+                        "trace_id": "tr-c9",
+                        "span_id": "sp-c9",
+                        "span_kind": "CLIENT",
+                        "upstream_service": "merchant-webhook",
+                    },
+                ),
+            ),
+            changes=(
+                Change(
+                    id="chg-c9-vs",
+                    source="gitops",
+                    object=ObjectIdentity(
+                        "VirtualService", "merchants", "merchant-webhook", "merchant-webhook"
+                    ),
+                    effective_at=_ts(-14),
+                    fields=(
+                        FieldChange(("spec", "http", "0", "timeout"), "2s", "150ms", "modified"),
+                    ),
+                    locator="gitops://merchants/vs",
+                    provenance="specification-derived",
+                ),
+                Change(
+                    id="chg-c9-noise",
+                    source="git",
+                    object=ObjectIdentity("Deployment", "merchants", "webhook", "merchant-webhook"),
+                    effective_at=_ts(-2),
+                    fields=(FieldChange(("spec", "replicas"), 2, 3, "modified"),),
+                    locator="git://merchants/deploy",
+                    provenance="specification-derived",
+                ),
+            ),
+        ),
+        EvaluationCaseSpec(
+            case_id="eval-case-k8s-audit-ratelimit",
+            title="Kubernetes audit ConfigMap rate limit tightening (429 RL)",
+            category="supported_attribution",
+            service="payments-api",
+            expected_mechanism="rate_limit_shedding",
+            expected_target="merchant-webhook",
+            sufficient_evidence=True,
+            history_complete=True,
+            signals=(
+                _sig(
+                    "ev-c10-m",
+                    "metric",
+                    "payments-api",
+                    {
+                        "name": "ratelimit_over_limit",
+                        "value": 64,
+                        "upstream_service": "merchant-webhook",
+                        "request_id": "req-c10",
+                    },
+                ),
+                _sig(
+                    "ev-c10-l",
+                    "log",
+                    "payments-api",
+                    {
+                        "status_code": 429,
+                        "response_flags": "RL",
+                        "reporter": "source",
+                        "upstream_service": "merchant-webhook",
+                        "request_id": "req-c10",
+                        "trace_id": "tr-c10",
+                        "object_kind": "ConfigMap",
+                        "object_namespace": "merchants",
+                        "object_name": "webhook-limiter",
+                    },
+                ),
+                _sig(
+                    "ev-c10-t",
+                    "trace",
+                    "payments-api",
+                    {
+                        "trace_id": "tr-c10",
+                        "span_id": "sp-c10",
+                        "span_kind": "CLIENT",
+                        "upstream_service": "merchant-webhook",
+                    },
+                ),
+            ),
+            changes=(
+                Change(
+                    id="chg-c10-cm",
+                    source="kubernetes_audit",
+                    object=ObjectIdentity(
+                        "ConfigMap", "merchants", "webhook-limiter", "merchant-webhook"
+                    ),
+                    effective_at=_ts(-20),
+                    fields=(FieldChange(("data", "rateLimit"), 500, 25, "modified"),),
+                    locator="audit://merchants/webhook-limiter",
+                    provenance="specification-derived",
+                ),
+                Change(
+                    id="chg-c10-noise",
+                    source="git",
+                    object=ObjectIdentity("Deployment", "payments", "payments-api", "payments-api"),
+                    effective_at=_ts(-3),
+                    fields=(FieldChange(("spec", "replicas"), 3, 4, "modified"),),
+                    locator="git://payments/deploy",
+                    provenance="specification-derived",
+                ),
+            ),
+        ),
+        EvaluationCaseSpec(
+            case_id="eval-case-delayed-onset",
+            title="Delayed onset: 3h DestinationRule outranks recent innocent deploy",
+            category="supported_attribution",
+            service="checkout-api",
+            expected_mechanism="pending_request_overflow",
+            expected_target="fx-rates-service",
+            sufficient_evidence=True,
+            history_complete=True,
+            signals=(
+                _sig(
+                    "ev-c11-m",
+                    "metric",
+                    "checkout-api",
+                    {
+                        "name": "upstream_rq_pending_overflow",
+                        "value": 51,
+                        "upstream_service": "fx-rates-service",
+                        "request_id": "req-c11",
+                    },
+                ),
+                _sig(
+                    "ev-c11-l",
+                    "log",
+                    "checkout-api",
+                    {
+                        "status_code": 503,
+                        "response_flags": "UO",
+                        "reporter": "source",
+                        "upstream_service": "fx-rates-service",
+                        "request_id": "req-c11",
+                        "trace_id": "tr-c11",
+                        "object_kind": "DestinationRule",
+                        "object_namespace": "fx",
+                        "object_name": "fx-rates-service",
+                    },
+                ),
+                _sig(
+                    "ev-c11-t",
+                    "trace",
+                    "checkout-api",
+                    {
+                        "trace_id": "tr-c11",
+                        "span_id": "sp-c11",
+                        "span_kind": "CLIENT",
+                        "upstream_service": "fx-rates-service",
+                    },
+                ),
+            ),
+            changes=(
+                Change(
+                    id="chg-c11-innocent",
+                    source="gitops",
+                    object=ObjectIdentity("Deployment", "fx", "fx-rates-cache", "fx-rates-cache"),
+                    effective_at=_ts(-2),
+                    fields=(FieldChange(("spec", "replicas"), 2, 3, "modified"),),
+                    locator="gitops://fx/cache",
+                    provenance="specification-derived",
+                ),
+                Change(
+                    id="chg-c11-old-dr",
+                    source="git",
+                    object=ObjectIdentity(
+                        "DestinationRule", "fx", "fx-rates-service", "fx-rates-service"
+                    ),
+                    effective_at=_ts(-180),
+                    fields=(
+                        FieldChange(
+                            (
+                                "spec",
+                                "trafficPolicy",
+                                "connectionPool",
+                                "http",
+                                "http1MaxPendingRequests",
+                            ),
+                            100,
+                            10,
+                            "modified",
+                        ),
+                    ),
+                    locator="git://fx/dr-old",
+                    provenance="specification-derived",
+                ),
+            ),
+        ),
+        EvaluationCaseSpec(
             case_id="eval-case-db-saturation",
-            title="Upstream PostgreSQL dependency pool exhaustion",
+            title="Upstream PostgreSQL dependency pool exhaustion (zero changes)",
             category="supported_attribution",
             service="ledger-service",
             expected_mechanism="dependency_saturation",
@@ -426,6 +657,76 @@ def _build_evaluation_cases() -> tuple[EvaluationCaseSpec, ...]:
                         "span_kind": "CLIENT",
                         "dependency": "ledger-postgres-db",
                         "error_type": "connection_pool_exhausted",
+                    },
+                ),
+            ),
+            changes=(),
+        ),
+        EvaluationCaseSpec(
+            case_id="eval-case-app-failure",
+            title="Verified application 500 failure with source+destination perspective",
+            category="supported_attribution",
+            service="settlement-service",
+            expected_mechanism="application_failure",
+            expected_target="settlement-service",
+            sufficient_evidence=True,
+            history_complete=True,
+            signals=(
+                _sig(
+                    "ev-c12-m",
+                    "metric",
+                    "payments-api",
+                    {
+                        "name": "application_errors",
+                        "value": 33,
+                        "upstream_service": "settlement-service",
+                        "request_id": "req-c12",
+                    },
+                ),
+                _sig(
+                    "ev-c12-ls",
+                    "log",
+                    "payments-api",
+                    {
+                        "status_code": 500,
+                        "response_flags": "-",
+                        "reporter": "source",
+                        "upstream_service": "settlement-service",
+                        "request_id": "req-c12",
+                        "trace_id": "tr-c12",
+                    },
+                ),
+                _sig(
+                    "ev-c12-ld",
+                    "log",
+                    "settlement-service",
+                    {
+                        "status_code": 500,
+                        "response_flags": "-",
+                        "reporter": "destination",
+                        "request_id": "req-c12",
+                        "trace_id": "tr-c12",
+                    },
+                ),
+                _sig(
+                    "ev-c12-tc",
+                    "trace",
+                    "payments-api",
+                    {
+                        "trace_id": "tr-c12",
+                        "span_id": "sp-c12c",
+                        "span_kind": "CLIENT",
+                        "upstream_service": "settlement-service",
+                    },
+                ),
+                _sig(
+                    "ev-c12-ts",
+                    "trace",
+                    "settlement-service",
+                    {
+                        "trace_id": "tr-c12",
+                        "span_id": "sp-c12s",
+                        "span_kind": "SERVER",
                     },
                 ),
             ),
@@ -693,7 +994,7 @@ def _build_evaluation_cases() -> tuple[EvaluationCaseSpec, ...]:
                 _sig(
                     "ev-c7-m",
                     "metric",
-                    "settlement-service",
+                    "payments-api",
                     {
                         "name": "db_pool_saturation",
                         "value": 95,
@@ -704,7 +1005,7 @@ def _build_evaluation_cases() -> tuple[EvaluationCaseSpec, ...]:
                 _sig(
                     "ev-c7-ls",
                     "log",
-                    "settlement-service",
+                    "payments-api",
                     {
                         "status_code": 503,
                         "response_flags": "-",
@@ -730,7 +1031,7 @@ def _build_evaluation_cases() -> tuple[EvaluationCaseSpec, ...]:
                 _sig(
                     "ev-c7-tc",
                     "trace",
-                    "settlement-service",
+                    "payments-api",
                     {
                         "trace_id": "tr-c7",
                         "span_id": "sp-c7c",
@@ -850,6 +1151,170 @@ def _build_evaluation_cases() -> tuple[EvaluationCaseSpec, ...]:
                         ),
                     ),
                     locator="git://payments/dr",
+                    provenance="specification-derived",
+                ),
+            ),
+        ),
+        EvaluationCaseSpec(
+            case_id="eval-case-contradictory-upstream",
+            title="Appropriate abstention: source UO contradicted by upstream SERVER span",
+            category="missing_evidence",
+            service="payments-api",
+            expected_mechanism=None,
+            expected_target=None,
+            sufficient_evidence=False,
+            history_complete=True,
+            use_prior_knowledge=True,
+            signals=(
+                _sig(
+                    "ev-c13-m",
+                    "metric",
+                    "payments-api",
+                    {
+                        "name": "upstream_rq_pending_overflow",
+                        "value": 15,
+                        "upstream_service": "ledger-service",
+                        "request_id": "req-c13",
+                    },
+                ),
+                _sig(
+                    "ev-c13-l",
+                    "log",
+                    "payments-api",
+                    {
+                        "status_code": 503,
+                        "response_flags": "UO",
+                        "reporter": "source",
+                        "upstream_service": "ledger-service",
+                        "request_id": "req-c13",
+                        "trace_id": "tr-c13",
+                        "object_kind": "DestinationRule",
+                        "object_namespace": "payments",
+                        "object_name": "ledger-service",
+                    },
+                ),
+                _sig(
+                    "ev-c13-tc",
+                    "trace",
+                    "payments-api",
+                    {
+                        "trace_id": "tr-c13",
+                        "span_id": "sp-c13c",
+                        "span_kind": "CLIENT",
+                        "upstream_service": "ledger-service",
+                    },
+                ),
+                _sig(
+                    "ev-c13-ts",
+                    "trace",
+                    "ledger-service",
+                    {
+                        "trace_id": "tr-c13",
+                        "span_id": "sp-c13s",
+                        "span_kind": "SERVER",
+                    },
+                ),
+            ),
+            changes=(
+                Change(
+                    id="chg-c13-dr",
+                    source="git",
+                    object=ObjectIdentity(
+                        "DestinationRule", "payments", "ledger-service", "ledger-service"
+                    ),
+                    effective_at=_ts(-10),
+                    fields=(
+                        FieldChange(
+                            (
+                                "spec",
+                                "trafficPolicy",
+                                "connectionPool",
+                                "http",
+                                "http1MaxPendingRequests",
+                            ),
+                            100,
+                            10,
+                            "modified",
+                        ),
+                    ),
+                    locator="git://payments/dr13",
+                    provenance="specification-derived",
+                ),
+            ),
+        ),
+        EvaluationCaseSpec(
+            case_id="eval-case-incomplete-history",
+            title="Appropriate abstention: incomplete 4-source change history",
+            category="missing_evidence",
+            service="payments-api",
+            expected_mechanism=None,
+            expected_target=None,
+            sufficient_evidence=False,
+            history_complete=False,
+            use_prior_knowledge=True,
+            signals=(
+                _sig(
+                    "ev-c14-m",
+                    "metric",
+                    "payments-api",
+                    {
+                        "name": "upstream_rq_pending_overflow",
+                        "value": 18,
+                        "upstream_service": "ledger-service",
+                        "request_id": "req-c14",
+                    },
+                ),
+                _sig(
+                    "ev-c14-l",
+                    "log",
+                    "payments-api",
+                    {
+                        "status_code": 503,
+                        "response_flags": "UO",
+                        "reporter": "source",
+                        "upstream_service": "ledger-service",
+                        "request_id": "req-c14",
+                        "trace_id": "tr-c14",
+                        "object_kind": "DestinationRule",
+                        "object_namespace": "payments",
+                        "object_name": "ledger-service",
+                    },
+                ),
+                _sig(
+                    "ev-c14-tc",
+                    "trace",
+                    "payments-api",
+                    {
+                        "trace_id": "tr-c14",
+                        "span_id": "sp-c14c",
+                        "span_kind": "CLIENT",
+                        "upstream_service": "ledger-service",
+                    },
+                ),
+            ),
+            changes=(
+                Change(
+                    id="chg-c14-dr",
+                    source="git",
+                    object=ObjectIdentity(
+                        "DestinationRule", "payments", "ledger-service", "ledger-service"
+                    ),
+                    effective_at=_ts(-10),
+                    fields=(
+                        FieldChange(
+                            (
+                                "spec",
+                                "trafficPolicy",
+                                "connectionPool",
+                                "http",
+                                "http1MaxPendingRequests",
+                            ),
+                            100,
+                            10,
+                            "modified",
+                        ),
+                    ),
+                    locator="git://payments/dr14",
                     provenance="specification-derived",
                 ),
             ),

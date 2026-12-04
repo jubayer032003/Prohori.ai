@@ -177,7 +177,13 @@ def correlate(signals: tuple[Signal, ...]) -> tuple[Link, ...]:
                 if left.id < right.id
                 and (
                     left.kind != right.kind
-                    or (left.kind == "log" and left.service != right.service)
+                    or (
+                        left.kind == "log"
+                        and (
+                            left.service != right.service
+                            or left.attributes.get("reporter") != right.attributes.get("reporter")
+                        )
+                    )
                 )
             )
     for signal in signals:
@@ -522,7 +528,11 @@ def rank(
         )
     )
     eligible = [item for item in ordered if item.eligible]
-    if len(eligible) == 1 and len(ordered) > 1 and history_complete:
+    if (
+        len(eligible) == 1
+        and history_complete
+        and (len(ordered) > 1 or eligible[0].change_id is None)
+    ):
         return Decision(
             ordered[:limit],
             eligible[0].id,

@@ -57,3 +57,7 @@ faults in local development and keep the main simulator disabled by default.
 ## Phase 10 operational learning
 
 Keep operational learning evidence-grounded and reversible (`No model retraining performed`). Never fine-tune `openai/gpt-oss-120b` or claim calibrated statistical probabilities from small ordinal datasets. Historical knowledge (`operational_knowledge`) is advisory context only, must be sanitized against untrusted payloads and revalidated against current-incident telemetry/evidence before influencing agent context or equal-score candidate tie-breaking, and must never substitute historical evidence IDs into current attributions or bypass the deterministic 13-guard safety authority.
+
+## Phase 11 specification acceptance & external boundaries
+
+Never conflate internal development verification (`provenance: "specification-derived"`, simulated targets, isolated bare Git refs, loopback webhooks, or contract-mocked GitHub PR HTTP flows) with missing external acceptance (`DEFER-004`/`009` official organizer fixtures, `DEFER-010`/`016` remote GitHub PR & cluster-native Argo CD controllers, `DEFER-015` external Slack/Discord/email webhook credentials, `DEFER-002` production-scale load). Keep `webhook.py` and `github_pr.py` strictly allowlisted (`jubayer032003/Prohori.ai` explicitly blocked from automated infrastructure mutation), never fabricate remote PR URLs or external receipts, and report exact post-edit test counts and skipped checks honestly.

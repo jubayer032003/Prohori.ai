@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { api } from "../api/client";
@@ -21,6 +21,14 @@ export function DistributedTraces({ initialTraceId }: { initialTraceId?: string 
   const [inputTrace, setInputTrace] = useState(initialTraceId ?? "");
   const [activeTraceId, setActiveTraceId] = useState(initialTraceId ?? "");
   const [selectedSpan, setSelectedSpan] = useState<SpanItem | null>(null);
+
+  useEffect(() => {
+    if (initialTraceId) {
+      setInputTrace(initialTraceId);
+      setActiveTraceId(initialTraceId);
+      setSelectedSpan(null);
+    }
+  }, [initialTraceId]);
 
   const runs = useQuery({ queryKey: ["scenario-lab-runs"], queryFn: api.scenarioLabRuns });
   const sagas = useQuery({ queryKey: ["remediation-sagas"], queryFn: api.remediationSagas });

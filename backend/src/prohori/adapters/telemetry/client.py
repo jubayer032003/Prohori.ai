@@ -225,6 +225,122 @@ class TelemetryGateway:
             f"{self.settings.tempo_url}/api/traces/{trace_id}", missing_allowed=True
         )
 
+    async def query_counter_history(
+        self,
+        service_id: str,
+        route: str,
+        start: datetime,
+        end: datetime,
+        *,
+        step: str = "60s",
+        prometheus_url: str | None = None,
+    ) -> dict[str, Any]:
+        """Query cumulative request & failure counters from an external Prometheus TSDB."""
+        base = (prometheus_url or self.settings.prometheus_url).rstrip("/")
+        total_q = f'prohori_eligible_requests_total{{service_name="{service_id}",route="{route}"}}'
+        fail_q = (
+            f'prohori_eligible_failed_requests_total{{service_name="{service_id}",route="{route}"}}'
+        )
+        total_raw = await self._get(
+            f"{base}/api/v1/query_range",
+            {"query": total_q, "start": start.timestamp(), "end": end.timestamp(), "step": step},
+        )
+        fail_raw = await self._get(
+            f"{base}/api/v1/query_range",
+            {"query": fail_q, "start": start.timestamp(), "end": end.timestamp(), "step": step},
+        )
+        total_pts: dict[int, int] = {}
+        for series in total_raw.get("data", {}).get("result", []):
+            for ts_val, raw_val in series.get("values", []):
+                total_pts[round(float(ts_val))] = int(float(raw_val))
+        fail_pts: dict[int, int] = {}
+        for series in fail_raw.get("data", {}).get("result", []):
+            for ts_val, raw_val in series.get("values", []):
+                fail_pts[round(float(ts_val))] = int(float(raw_val))
+        samples = [
+            {
+                "timestamp": datetime.fromtimestamp(ts_sec, tz=UTC),
+                "total": total_pts[ts_sec],
+                "failed": fail_pts.get(ts_sec, 0),
+                "evidence_id": f"prom-hist:{service_id}:{route}:{ts_sec}",
+            }
+            for ts_sec in sorted(total_pts)
+        ]
+        return {
+            "source": "prometheus",
+            "prometheus_url": base,
+            "queries": {"total": total_q, "failed": fail_q},
+            "step": step,
+            "sample_count": len(samples),
+            "samples": samples,
+        }
+
+    async def query_exemplars(
+        self,
+        service_id: str,
+        start: datetime,
+        end: datetime,
+        *,
+        metric: str = "prohori_exemplar_requests_total",
+    ) -> dict[str, Any]:
+        """Query Prometheus metric exemplars and check live Tempo trace availability."""
+        if not re.fullmatch(r"[a-zA-Z_:][a-zA-Z0-9_:]{0,120}", metric):
+            raise ValueError("Invalid Prometheus metric identifier")
+        query = f'{metric}{{service_name="{service_id}"}}'
+        data = await self._get(
+            f"{self.settings.prometheus_url}/api/v1/query_exemplars",
+            {"query": query, "start": start.timestamp(), "end": end.timestamp()},
+        )
+        items: list[dict[str, Any]] = []
+        gaps: list[dict[str, Any]] = []
+        for group in data.get("data", []):
+            labels = group.get("seriesLabels", {})
+            for ex in group.get("exemplars", []):
+                ex_labels = ex.get("labels", {})
+                tid = str(ex_labels.get("trace_id") or "")
+                sid = str(ex_labels.get("span_id") or "")
+                trace_available = False
+                locator: str | None = None
+                if re.fullmatch(r"[0-9a-f]{32}", tid) and int(tid, 16) != 0:
+                    try:
+                        doc = await self.trace_document(tid)
+                        batches = doc.get("batches", doc.get("resourceSpans", []))
+                        trace_available = bool(batches)
+                        locator = f"/api/traces/{tid}" if trace_available else None
+                    except httpx.HTTPError:
+                        trace_available = False
+                if not trace_available:
+                    gaps.append(
+                        {
+                            "source": "tempo",
+                            "reason": f"exemplar_trace_sampled_out_or_missing:{tid or 'none'}",
+                            "retryable": True,
+                        }
+                    )
+                items.append(
+                    {
+                        "series_labels": labels,
+                        "trace_id": tid or None,
+                        "span_id": sid or None,
+                        "value": ex.get("value"),
+                        "timestamp": ex.get("timestamp"),
+                        "trace_available": trace_available,
+                        "tempo_locator": locator,
+                        "prometheus_query": query,
+                        "window_start": start.isoformat(),
+                        "window_end": end.isoformat(),
+                    }
+                )
+        if not items:
+            gaps.append(
+                {
+                    "source": "prometheus-exemplars",
+                    "reason": "no_matching_exemplars",
+                    "retryable": True,
+                }
+            )
+        return self._result("prometheus-exemplars", query, items, "live") | {"gaps": gaps}
+
     async def exact_replay_traces(self, identities: tuple[str, ...]) -> list[dict]:
         async def fetch(trace_id):
             if len(trace_id) != 32 or any(char not in "0123456789abcdef" for char in trace_id):

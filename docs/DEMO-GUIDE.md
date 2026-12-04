@@ -90,7 +90,7 @@ Verify Live AI inference on a single scenario (consumes Groq API quota):
 powershell -ExecutionPolicy Bypass -File scripts/run-scenarios.ps1 -Scenario I -Mode live_ai
 ```
 
-Reports are written to `tmp/demo/scenario-acceptance.json`.
+Reports are written to `tmp/demo/scenario-acceptance.json`. Phase 11 live acceptance records (`18/18` PASS), `kolapata-eval-v2` evaluation (`14` cases, `model_retraining=false`), external 72h Prometheus backfill (`scripts/verify_external_72h_backfill.py`), live exemplar checks (`scripts/verify_live_exemplars.py`), and 4-service live pilot (`scripts/verify_multiservice_monitoring.py`) are documented under `docs/verification/`.
 
 ---
 

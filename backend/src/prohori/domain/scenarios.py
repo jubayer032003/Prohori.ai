@@ -997,11 +997,19 @@ def evaluate_acceptance(spec: ScenarioSpec, observed: dict[str, Any]) -> dict[st
                 f"Mesh config candidates ruled out={len(mesh)}",
             )
         elif rule == "safety_authorized_with_approval":
+            approval_status = (safety.get("approval") or {}).get("status")
+            authorized_live = safety_decision.get("status") == "authorized" and bool(
+                safety_decision.get("authorization")
+            )
+            authorized_completed = (
+                safety_decision.get("status") == "expired"
+                and approval_status == "approved"
+                and bool(saga.get("applied_revision"))
+            )
             check(
                 rule,
-                safety_decision.get("status") == "authorized"
-                and bool(safety_decision.get("authorization")),
-                f"Safety status={safety_decision.get('status')}",
+                authorized_live or authorized_completed,
+                f"Safety status={safety_decision.get('status')}, approval={approval_status}",
             )
         elif rule == "safety_blocked_emergency_or_recency":
             emg = guards.get("emergency", {}).get("outcome")

@@ -665,3 +665,157 @@ def test_recovery_knowledge_precision_evidence_path_and_post_incident_review() -
     )
     assert pir["model_retraining"] is False
     assert pir["incident_id"] == "inc-1"
+
+
+def test_kolapata_eval_v2_dataset_reduces_inappropriate_abstentions() -> None:
+    from dataclasses import asdict
+    from datetime import timedelta
+
+    from prohori.application.learning import _build_evaluation_cases
+    from prohori.domain.attribution.investigation import Coverage, correlate, rank
+    from prohori.domain.learning import (
+        build_operational_knowledge,
+        evaluate_attribution_quality,
+        evaluate_correction_eligibility,
+        evaluate_evidence_path,
+        extract_incident_features,
+        retrieve_operational_knowledge,
+    )
+
+    specs = _build_evaluation_cases()
+    assert len(specs) == 14
+    c1 = specs[0]
+    c1_links = correlate(c1.signals)
+    c1_dec = rank(c1.signals, c1.changes, c1_links, history_complete=True, limit=10)
+    c1_sig_map = {s.id: asdict(s) for s in c1.signals}
+    c1_cand = asdict(c1_dec.candidates[0])
+    c1_change = asdict(c1.changes[0])
+    elig = evaluate_correction_eligibility(
+        decision="CORRECTED",
+        actor="eval-operator",
+        role="operator",
+        rationale="Verified pool overflow via linked metric, UO log, CLIENT trace, and diff.",
+        mechanism=c1_cand["mechanism"],
+        candidate=c1_cand,
+        scoped_signal_map=c1_sig_map,
+        target_object=c1_change["object"],
+        provenance="specification-derived",
+    )
+    eval_knowledge = build_operational_knowledge(
+        knowledge_id="know-eval-pool-overflow-v1",
+        knowledge_key="pending_request_overflow:DestinationRule:CORRECTED",
+        version=1,
+        knowledge_kind=elig.knowledge_kind,
+        incident_id="inc-eval-source-pool",
+        investigation_id="inv-eval-source-pool",
+        correction_id="corr-eval-source-pool",
+        service=c1.service,
+        mechanism=c1_cand["mechanism"],
+        candidate=c1_cand,
+        target_object=c1_change["object"],
+        change=c1_change,
+        scoped_signal_map=c1_sig_map,
+        dependencies=(("gateway-edge", "payments-api", "/v1/payments/charge"),),
+        rationale="Verified pool overflow on separate service",
+        eligibility=elig.status,
+        supersedes_id=None,
+        provenance="specification-derived",
+        now_iso="2026-12-05T00:00:00+00:00",
+    )
+    pool = (eval_knowledge,)
+    now = datetime(2026, 12, 4, 18, 0, tzinfo=UTC)
+    results = []
+    for spec in specs:
+        links = correlate(spec.signals)
+        cov = (
+            Coverage(
+                "git",
+                "complete" if spec.history_complete else "partial",
+                now - timedelta(minutes=30),
+                now,
+                1,
+                "eval",
+                "specification-derived",
+                now,
+            ),
+        )
+        dec = rank(
+            spec.signals, spec.changes, links, history_complete=spec.history_complete, limit=10
+        )
+        matches = ()
+        if spec.use_prior_knowledge:
+            feats = extract_incident_features(
+                services=(spec.service,),
+                signals=spec.signals,
+                changes=spec.changes,
+                candidates=dec.candidates,
+                dependencies=(("checkout-api", "fx-rates-service", "/fx"),),
+            )
+            matches = retrieve_operational_knowledge(
+                features=feats,
+                candidates=dec.candidates,
+                coverage=cov,
+                knowledge_entries=pool,
+                current_incident_id=f"inc-{spec.case_id}",
+                limit=5,
+            )
+            dec = rank(
+                spec.signals,
+                spec.changes,
+                links,
+                history_complete=spec.history_complete,
+                limit=10,
+                knowledge_matches=matches,
+            )
+        inv_shape = {
+            "correlation": {
+                "signals": [asdict(s) for s in spec.signals],
+                "changes": [asdict(ch) for ch in spec.changes],
+                "links": [asdict(lk) for lk in links],
+                "coverage": [asdict(c) for c in cov],
+            },
+            "decision": asdict(dec),
+        }
+        ev_path = evaluate_evidence_path(inv_shape)
+        eligible = [c for c in dec.candidates if c.eligible]
+        if dec.proposal:
+            chosen = next(c for c in dec.candidates if c.id == dec.proposal)
+            pred, tgt, abst = chosen.mechanism, chosen.target, False
+            supp = chosen.eligible and ev_path["status"] == "complete"
+        elif (
+            spec.use_prior_knowledge
+            and matches
+            and any(m.applicability == "applicable_advisory" for m in matches)
+            and eligible
+        ):
+            top = eligible[0]
+            pred, tgt, abst = top.mechanism, top.target, False
+            supp = top.eligible and ev_path["status"] == "complete"
+        else:
+            pred, tgt, abst, supp = None, None, True, True
+        results.append(
+            {
+                "case_id": spec.case_id,
+                "expected_mechanism": spec.expected_mechanism,
+                "expected_target": spec.expected_target,
+                "sufficient_evidence": spec.sufficient_evidence,
+                "has_ground_truth": True,
+                "reviewed": True,
+                "predicted_mechanism": pred,
+                "predicted_target": tgt,
+                "abstained": abst,
+                "supported": supp,
+                "top_score": dec.candidates[0].score if dec.candidates else 0,
+                "evidence_path_status": ev_path["status"],
+            }
+        )
+    q = evaluate_attribution_quality(results)
+    assert q["ground_truth_cases"] == 14
+    assert q["exact_predictions"] == 10
+    assert q["correct_predictions"] == 10
+    assert q["incorrect_predictions"] == 0
+    assert q["appropriate_abstentions"] == 3
+    assert q["inappropriate_abstentions"] == 1
+    assert q["attribution_precision"] == 1.0
+    assert q["unsupported_attribution_rate"] == 0.0
+    assert q["model_retraining"] is False

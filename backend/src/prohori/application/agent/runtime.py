@@ -138,6 +138,9 @@ def build_context(job: dict, report: dict, limits: AgentLimits, now: datetime) -
     )
     successful = [item for item in job["results"] if item.get("ok")]
     facts["completed_tools"] = sorted({item["tool"] for item in successful})
+    facts["completed_calls"] = [
+        f"{item.get('tool')}({canonical(item.get('arguments') or {})})" for item in successful
+    ][-12:]
     facts["retrieved_evidence_ids"] = job["observed"][: limits.result_limit * 3]
     prior = {item["tool"]: item["data"] for item in successful}
     validated = prior.get("validate_attribution", {}).get("validated")

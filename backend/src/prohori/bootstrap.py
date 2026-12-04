@@ -2,6 +2,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from prohori.adapters.notifications.webhook import (
+    CompositeNotification,
+    WebhookNotificationAdapter,
+)
 from prohori.adapters.persistence import Database
 from prohori.adapters.persistence.agent import SqlAgentStore
 from prohori.adapters.persistence.alert_grouping import recent_alert_groups
@@ -102,10 +106,20 @@ def build_container(
         resolved.investigation_auto_start,
         learning=learning,
     )
+    inbox = LocalInbox(resolved_database, clock)
+    webhook = (
+        WebhookNotificationAdapter(
+            resolved.notification_webhook_url,
+            tuple(resolved.notification_allowed_hosts),
+            timeout_seconds=resolved.telemetry_timeout_seconds,
+        )
+        if resolved.notification_webhook_url
+        else None
+    )
     monitoring = Monitor(
         SqlMonitoringStore(resolved_database),
         LokiObservationSource(telemetry),
-        LocalInbox(resolved_database, clock),
+        CompositeNotification(inbox, webhook),
         reliability,
         clock,
         resolved.slo_scheduled_services,

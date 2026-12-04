@@ -25,8 +25,12 @@ remains tracked in [deferred acceptance](deferred-acceptance.md).
 
 See the [Phase 8.1 validation record](verification/phase-8.1-validation.md),
 [Phase 9 validation record](verification/phase-9-validation.md),
-[Phase 10 validation record](verification/phase-10-validation.md), and
+[Phase 10 validation record](verification/phase-10-validation.md),
+[Phase 11 validation record](verification/phase-11-validation.md),
+[Final R1–R17 acceptance matrix](verification/requirements-final-acceptance.md), and
 [Scenario A–R acceptance report](SCENARIO-ACCEPTANCE.md) for measured scope.
+
+- **Phase 11 Note:** `R7`, `R8`, `R9`, `R14`, and `R16` achieved **`VERIFIED`** status internally; remaining external dependencies (`DEFER-004`/`009` official fixtures, `DEFER-010`/`016` remote GitHub PR + controller-native R5/GitOps, `DEFER-015` external Slack/Discord/email webhook secrets, `DEFER-002` production-scale traffic) keep their mapped requirements cleanly documented as `PARTIALLY_IMPLEMENTED` in [requirements-final-acceptance.md](verification/requirements-final-acceptance.md).
 
 ## Scenario coverage plan
 

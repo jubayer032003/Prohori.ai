@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     error_budget_window_days: int = 30
     low_traffic_minimum_requests: int = 100
     human_change_recency_minutes: int = 30
+    notification_webhook_url: str = ""
+    notification_allowed_hosts: list[str] = Field(default_factory=list, max_length=16)
     safety_snapshot_seconds: int = Field(default=120, ge=10, le=600)
     safety_approval_seconds: int = Field(default=900, ge=30, le=3600)
     safety_enable_simulated_state: bool = False

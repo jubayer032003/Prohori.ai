@@ -353,6 +353,10 @@ async def test_postgresql_end_to_end_learning_reuse_idempotency_and_invalidation
 
         ev_run = await learn_b.run_evaluation(actor="test-op", key=f"ev-{uuid4().hex}")
         eval_run_id = ev_run["id"]
+        assert ev_run["dataset_version"] == "kolapata-eval-v2"
+        assert ev_run["summary"]["ground_truth_cases"] == 14
+        assert ev_run["summary"]["correct_predictions"] == 10
+        assert ev_run["summary"]["inappropriate_abstentions"] == 1
         assert ev_run["summary"]["before_after_comparison"]["knowledge_retrieved"] is True
         assert ev_run["summary"]["before_after_comparison"]["correct_after_learning"] is True
 

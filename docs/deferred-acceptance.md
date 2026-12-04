@@ -66,3 +66,18 @@ The 17-route operator console, interactive Service Topology, Evidence Explorer, 
 ## Phase 10 checkpoint
 
 R14 operational learning (versioned `operational_knowledge`, anti-poisoning correction validation, bounded cross-incident retrieval, `retrieve_operational_knowledge` agent tool, recovery outcome reuse, deterministic `kolapata-eval-v1` evaluation, Tempo `pipeline.learn` / `learn.*` spans, Prometheus `prohori_learning_*` metrics, `Post-Incident Review`, and upgraded `#learning` + `#incidents/{id}` UI) is implemented and verified against `specification-derived` fixtures (`No model retraining performed`; see [Phase 10 validation](verification/phase-10-validation.md)). All underlying external/scale/statistical-probability deferral items (`DEFER-001` through `DEFER-016`, plus large-sample probability calibration beyond small-sample heuristic guardrails and official organizer Scenario A–R fixtures) remain open.
+
+## Phase 11 closure & external boundary register
+
+See [Phase 11 validation](verification/phase-11-validation.md) and [R1–R17 final acceptance](verification/requirements-final-acceptance.md):
+
+- **Closed internally (`specification-derived` / development verification complete):**
+  - **`DEFER-001` (External 72h Prometheus Backfill):** Verified live via `scripts/verify_external_72h_backfill.py` (`prom/prometheus:v3.16.0` TSDB blocks, `4,321` samples/series, counter resets, `>5m` scrape gaps, all 4 burn tiers, healthy `SLI=1` control).
+  - **`DEFER-003` / `DEFER-005` / `DEFER-007` / `DEFER-008` / `DEFER-011` / `DEFER-013` (Variant Matrix, Shared-Cause Grouping & Metastability):** Verified via `test_specification_variants.py` (19 independent oracle tests) + live `18/18` A–R acceptance (`55/55` checks).
+  - **`DEFER-006` (Live Exemplars & Tempo Join):** Verified live via `scripts/verify_live_exemplars.py` (`GET /api/v1/telemetry/exemplars` -> Prometheus exemplar `8707533aa7393436446f337ce7554e84` -> Tempo `trace_available=True`, plus missing-trace handling).
+  - **`DEFER-012` / `DEFER-014` / `DEFER-015` (Development Scope):** Verified live via `test_monitoring_autonomy.py`, `test_monitoring_history.py`, 4-service live OTLP pilot (`720` observations across `gateway-edge`, `payments-api`, `kyc-service`, `fx-rates-service`), `test_webhook_notification.py` (real `127.0.0.1` webhook receiver), `promtool check rules` / `test rules`, `otelcol-contrib validate`, and HA replica failover (`20/20`).
+- **Remains honestly open / externally blocked:**
+  - **`DEFER-004`, `DEFER-009`:** Official organizer competition fixture pack (absent in workspace).
+  - **`DEFER-010`, `DEFER-016`:** Live remote GitHub PR test repo credentials & controller-native Kubernetes / Argo CD cluster (`kind`/`k3d`/`argocd` unavailable in workspace; HTTP adapter & isolated Git contracts verified).
+  - **`DEFER-002`, `DEFER-015` (External Production Scope):** Sustained multi-service production-scale load, live external Slack/Discord/email webhook delivery credentials, and 30-day multi-node platform SLO history.
+  - **Pure-Groq Full 8-Turn Overflow & Large-Sample Calibration:** Constrained by Groq free-tier (`8,000 TPM / 12,000 total_tokens`) reservation budget (`agent-4eff1c5942834fdba6e123b16328a5e7`) and ordinal small-sample evaluation (`No model retraining performed`).

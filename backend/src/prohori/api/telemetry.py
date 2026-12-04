@@ -211,3 +211,27 @@ async def correlation(request_id: str, request: Request) -> dict[str, Any]:
         ),
         "gaps": gaps,
     }
+
+
+@router.get("/telemetry/exemplars")
+async def telemetry_exemplars(
+    request: Request,
+    service_id: str,
+    metric: str = Query(
+        "prohori_exemplar_requests_total", pattern=r"^[a-zA-Z_:][a-zA-Z0-9_:]{0,120}$"
+    ),
+    minutes: int = Query(15, ge=1, le=1440),
+) -> dict[str, Any]:
+    start, end = _window(minutes)
+    try:
+        return await request.app.state.telemetry.query_exemplars(
+            service_id, start, end, metric=metric
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        return {
+            "source": "prometheus-exemplars",
+            "items": [],
+            "gaps": [{"source": "prometheus-exemplars", "reason": str(exc), "retryable": True}],
+        }

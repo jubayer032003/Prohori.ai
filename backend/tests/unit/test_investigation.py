@@ -213,3 +213,34 @@ def test_safe_yaml_diffs_reject_duplicate_keys_aliases_and_unsafe_tags():
     for value in ("key: one\nkey: two\n", "root: &a [*a]", "x: !!python/name:sys.exit"):
         with pytest.raises(ValueError):
             configuration(value)
+
+
+def test_dependency_failure_without_changes_and_same_service_reporters():
+    target = OBJECT["service"]
+    caller_log = replace(
+        signal(
+            "caller-log",
+            "log",
+            reporter="source",
+            status_code=503,
+            response_flags="-",
+            dependency="settlement-db",
+        ),
+        service=target,
+    )
+    dest_log = replace(
+        signal("dest-log", "log", reporter="destination", status_code=503),
+        service=target,
+    )
+    client = replace(signal("client", "trace", span_kind="CLIENT"), service=target)
+    server = replace(signal("server", "trace", span_kind="SERVER"), service=target)
+    dep = replace(
+        signal("dep", "trace", dependency="settlement-db", error_type="connection_pool_exhausted"),
+        service=target,
+    )
+    metric = signal("metric", "metric", name="db_pool_saturation", value=12)
+    result = decision((caller_log, dest_log, client, server, dep, metric), ())
+    assert len(result.candidates) == 1
+    assert result.proposal == result.candidates[0].id
+    assert result.candidates[0].mechanism == "dependency_saturation"
+    assert result.candidates[0].target == "settlement-db"
