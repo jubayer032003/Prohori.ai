@@ -66,6 +66,7 @@ class Container:
     agent: AgentRuntime
     learning: LearningService
     scenario_lab: ScenarioLabService
+    clock: "SystemClock"
 
 
 class SystemClock:
@@ -255,4 +256,5 @@ def build_container(
         agent=agent,
         learning=learning,
         scenario_lab=scenario_lab,
+        clock=clock,
     )

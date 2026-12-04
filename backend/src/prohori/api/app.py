@@ -13,11 +13,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from prohori.adapters.persistence import Database, SqlServiceRepository
 from prohori.adapters.persistence.alert_grouping import recent_alert_groups
+from prohori.adapters.persistence.customer import SqlCustomerStore
 from prohori.adapters.persistence.platform import PlatformStore
 from prohori.adapters.telemetry.operational import OperationalTelemetry
 from prohori.adapters.telemetry.ports import LiveTraceQuery
 from prohori.adapters.telemetry.resilience import CircuitOpen
 from prohori.api.agent import router as agent_router
+from prohori.api.customer import router as customer_router
 from prohori.api.investigation import router as investigation_router
 from prohori.api.learning import router as learning_router
 from prohori.api.platform import exposition, platform_status, reasoning_status
@@ -83,10 +85,19 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.remediation = container.remediation
     app.state.learning = container.learning
     app.state.scenario_lab = container.scenario_lab
+    app.state.customer = SqlCustomerStore(
+        resolved_database,
+        max_projects_per_workspace=resolved.customer_max_projects_per_workspace,
+        max_keys_per_project=resolved.customer_max_keys_per_project,
+        max_services_per_project=resolved.customer_max_services_per_project,
+        ingest_rpm_limit=resolved.customer_ingest_rpm,
+        ingest_daily_request_limit=resolved.customer_ingest_daily_requests,
+        ingest_daily_bytes_limit=resolved.customer_ingest_daily_bytes,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "OPTIONS"],
         allow_headers=["*"],
         expose_headers=["X-Prohori-Instance", "X-Prohori-Trace-Id"],
@@ -341,6 +352,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         )
 
     app.include_router(telemetry_router)
+    app.include_router(customer_router)
     app.include_router(reliability_router)
     app.include_router(investigation_router)
     app.include_router(agent_router)

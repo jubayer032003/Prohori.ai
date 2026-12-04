@@ -1,5 +1,22 @@
 # Phase Status
 
+## Phase 12 — partial (real application integration checkpoint)
+
+Implemented on 2026-12-05 (UTC+6): additive customer identity/project schema (`20261205_0013`),
+Argon2 session authentication with CSRF protection, project-scoped ingestion keys, authenticated
+bounded OTLP/HTTP protobuf/JSON ingestion, trusted `prohori.*` scope replacement, durable canonical
+evidence plus private Collector forwarding, service discovery, customer reliability views,
+deduplicated short-window operational incident evaluation, recovery assessment, customer console,
+and an independent Node.js DemoShop that emitted authenticated protobuf metrics/logs/traces in a
+protocol-level test.
+
+Status remains **partial**: Docker is unavailable on this host, so PostgreSQL migration execution,
+HA deployment, Collector/Prometheus/Loki/Tempo retrieval, two-customer database isolation, browser
+acceptance, automatic incident live execution, recovery hold, and customer-incident Groq/agent
+evidence scoping were not executed. The investigation endpoint checks membership and incident scope,
+but the legacy agent requires a reliability evaluation shape that has not been adapted or accepted
+for customer incidents. See [Phase 12 Integration Validation](verification/phase-12-integration-validation.md).
+
 ## Phase 11 — verified (comprehensive internal specification acceptance; external boundaries preserved)
 
 Verified on 2026-12-05 (UTC+6). Closes every internally achievable R1–R17 acceptance gap without rebuilding the hexagonal monolith or redesigning the UI (`No model retraining performed`):

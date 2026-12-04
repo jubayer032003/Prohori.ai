@@ -31,6 +31,10 @@ Endpoints after startup:
 - **Scenario Lab**: <http://localhost:5173/#scenario-lab>
 - **API Docs (via HAProxy)**: <http://localhost:8000/docs>
 
+### Real customer-application vertical slice
+
+Use `scripts/start-customer-demo.ps1 -PlatformOnly` to start the HA platform with the simulator disabled. Register in the frontend, create a project and ingestion key, place the one-time secret in `PROHORI_DEMOSHOP_API_KEY`, then rerun with `-NoBuild`. The launcher starts the independent Express DemoShop at <http://localhost:3001>; its standard OTLP/HTTP protobuf exporters send metrics, logs, and traces through the authenticated API gateway. It never writes directly to PostgreSQL and never prints or persists the key. See `docs/customer-integration-guide.md` for the exact workflow and current local-only boundary.
+
 To unlock operator actions (launching runs, toggling Emergency Stop, changing autonomy, confirming attributions, approving/executing remediations, closing incidents) in the browser:
 
 1. Read your local token from `tmp/demo/operator-token` (for example: `Get-Content tmp/demo/operator-token`).

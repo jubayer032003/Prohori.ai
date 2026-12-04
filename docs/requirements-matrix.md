@@ -3,6 +3,18 @@
 Phase 3 core functionality is verified and available for Phase 4 development. Advanced acceptance
 remains tracked in [deferred acceptance](deferred-acceptance.md).
 
+## Phase 12 customer integration checkpoint
+
+| Capability | Status | Evidence / limitation |
+|---|---|---|
+| Customer auth, workspaces, projects, key lifecycle | implemented | Unit/API contracts; live PostgreSQL migration unverified |
+| Authenticated OTLP metrics/logs/traces and trusted scope | implemented | Protobuf/JSON/gzip normalization, bounded decompression, reserved-scope and secret-redaction tests; live Collector retrieval unverified |
+| Project isolation | partial | Membership/key queries are project-constrained and forged scope is replaced; two-customer database/backend isolation gate unexecuted |
+| Service discovery, SLI views, operational incidents | partial | Persistence and worker evaluation implemented with unit coverage; live scheduler/backend acceptance unexecuted |
+| Customer AI investigation | blocked | Membership/incident checks call the existing agent, but customer evaluation/evidence compatibility and Groq execution are not accepted |
+| Independent Node.js application | implemented | Four tests; authenticated non-empty protobuf requests observed for all three signals against a mock gateway |
+| Customer frontend | implemented | 17 tests, strict TypeScript, ESLint and production build passed; browser/live API workflow unexecuted |
+
 | Req | Mandatory outcome | Planned module | Phase | Status |
 |---|---|---|---:|---|
 | R1 | Honest edge SLI, exclusions, budget and multi-window burn | `domain/slo`, Observe stage | 3 | partial: verified core. DEFER-002, DEFER-003 and DEFER-004 remain open |

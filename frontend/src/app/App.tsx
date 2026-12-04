@@ -6,6 +6,9 @@ import { AppShell } from "../layouts/AppShell";
 import type { NavKey } from "../layouts/nav";
 
 const Overview = lazy(() => import("../pages/Overview").then((m) => ({ default: m.Overview })));
+const CustomerApplications = lazy(() =>
+  import("../pages/CustomerApplications").then((m) => ({ default: m.CustomerApplications })),
+);
 const ScenarioLab = lazy(() => import("../pages/ScenarioLab").then((m) => ({ default: m.ScenarioLab })));
 const ScenarioRunDetail = lazy(() =>
   import("../pages/ScenarioRunDetail").then((m) => ({ default: m.ScenarioRunDetail })),
@@ -65,6 +68,7 @@ function parseHash(hash: string): RouteState {
   const map: Record<string, NavKey> = {
     "": "overview",
     overview: "overview",
+    applications: "applications",
     "scenario-lab": "scenario-lab",
     incidents: "incidents",
     topology: "topology",
@@ -135,6 +139,7 @@ export function App() {
                 onOpenIncident={openIncident}
               />
             )}
+            {route.nav === "applications" && <CustomerApplications />}
             {route.nav === "scenario-lab" &&
               (route.runId ? (
                 <ScenarioRunDetail

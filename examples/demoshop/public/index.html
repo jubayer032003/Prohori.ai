@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DemoShop — Kolapata Pay Merchant Storefront</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #131a2e;
+      --surface-alt: #1b2440;
+      --border: #2a365c;
+      --text: #eef2ff;
+      --muted: #98a4c7;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #162244, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      background: rgba(19, 26, 46, 0.92);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .health-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+    }
+
+    .dot.warn {
+      background: var(--warn);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+    }
+
+    .dot.err {
+      background: var(--err);
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1.7fr 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 1.08rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .product-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .product-meta {
+      font-size: 0.78rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .product-name {
+      margin: 4px 0 4px;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .product-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .product-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .price {
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #061322;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #7dd3fc;
+    }
+
+    .btn-checkout {
+      width: 100%;
+      padding: 11px 16px;
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: #051b0e;
+      font-size: 0.95rem;
+    }
+
+    .btn-checkout:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-ghost.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .cart-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .cart-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .cart-qty {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cart-summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-top: 1px solid var(--border);
+      margin-bottom: 12px;
+      font-weight: 700;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .fault-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .status-box {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .status-box.ok {
+      border-color: rgba(34, 197, 94, 0.5);
+    }
+
+    .status-box.err {
+      border-color: rgba(239, 68, 68, 0.65);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>DemoShop — Kolapata Pay Merchant</h1>
+        <p>Reference Express storefront emitting OTLP metrics, logs, and traces to PROHORI.AI</p>
+      </div>
+      <div class="health-badge" id="healthBadge">
+        <span class="dot" id="healthDot"></span>
+        <span id="healthText">Checking health...</span>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="panel">
+        <h2>
+          <span>Merchant Catalog</span>
+          <span class="muted" id="productCount">Loading...</span>
+        </h2>
+        <div class="catalog-grid" id="catalogGrid"></div>
+      </section>
+
+      <aside class="stack">
+        <section class="panel">
+          <h2>
+            <span>Your Cart</span>
+            <button class="btn-ghost" id="clearCartBtn" type="button">Clear</button>
+          </h2>
+          <div class="cart-list" id="cartList">
+            <div class="muted">Your cart is empty. Add an item to test checkout telemetry.</div>
+          </div>
+          <div class="cart-summary">
+            <span>Subtotal</span>
+            <span id="cartTotal">BDT 0</span>
+          </div>
+          <button class="btn-checkout" id="checkoutBtn" type="button">
+            Checkout with Kolapata Pay
+          </button>
+          <div class="status-box" id="checkoutStatus">No checkout executed yet.</div>
+        </section>
+
+        <section class="panel" id="faultPanel">
+          <h2>
+            <span>Dev Fault Controls</span>
+            <span class="muted" id="faultModeLabel">mode: normal</span>
+          </h2>
+          <p class="muted" style="margin-top: 0;">
+            Simulate runtime incidents during <code>POST /api/checkout</code> (disabled when <code>NODE_ENV=production</code>).
+          </p>
+          <div class="fault-grid" id="faultButtons">
+            <button class="btn-ghost" data-mode="normal" type="button">Normal</button>
+            <button class="btn-ghost" data-mode="exception" type="button">Exception (500)</button>
+            <button class="btn-ghost" data-mode="slow" type="button">Slow (~1400ms)</button>
+            <button class="btn-ghost" data-mode="downstream_timeout" type="button">DB Timeout (504)</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      products: [],
+      cart: [],
+      mode: 'normal',
+      faultsAvailable: true,
+    };
+
+    const el = {
+      healthDot: document.getElementById('healthDot'),
+      healthText: document.getElementById('healthText'),
+      productCount: document.getElementById('productCount'),
+      catalogGrid: document.getElementById('catalogGrid'),
+      cartList: document.getElementById('cartList'),
+      cartTotal: document.getElementById('cartTotal'),
+      clearCartBtn: document.getElementById('clearCartBtn'),
+      checkoutBtn: document.getElementById('checkoutBtn'),
+      checkoutStatus: document.getElementById('checkoutStatus'),
+      faultPanel: document.getElementById('faultPanel'),
+      faultModeLabel: document.getElementById('faultModeLabel'),
+      faultButtons: document.getElementById('faultButtons'),
+    };
+
+    function formatBdt(amount) {
+      return `BDT ${Number(amount || 0).toLocaleString('en-US')}`;
+    }
+
+    async function refreshHealth() {
+      try {
+        const res = await fetch('/health');
+        const data = await res.json();
+        state.mode = data.mode || 'normal';
+        el.healthText.textContent = `status: ${data.status} | mode: ${state.mode}`;
+        el.healthDot.className = 'dot' + (state.mode === 'normal' ? '' : state.mode === 'slow' ? ' warn' : ' err');
+        updateFaultButtons();
+      } catch (err) {
+        el.healthText.textContent = 'status: unreachable';
+        el.healthDot.className = 'dot err';
+      }
+    }
+
+    async function loadProducts() {
+      const res = await fetch('/api/products');
+      const data = await res.json();
+      state.products = data.items || [];
+      el.productCount.textContent = `${state.products.length} items`;
+      renderCatalog();
+    }
+
+    function renderCatalog() {
+      el.catalogGrid.innerHTML = '';
+      for (const item of state.products) {
+        const card = document.createElement('article');
+        card.className = 'product-card';
+
+        const top = document.createElement('div');
+        const meta = document.createElement('div');
+        meta.className = 'product-meta';
+        meta.textContent = `${item.merchant} · ${item.category}`;
+
+        const name = document.createElement('div');
+        name.className = 'product-name';
+        name.textContent = item.name;
+
+        const desc = document.createElement('p');
+        desc.className = 'product-desc';
+        desc.textContent = item.description;
+
+        top.append(meta, name, desc);
+
+        const footer = document.createElement('div');
+        footer.className = 'product-footer';
+
+        const price = document.createElement('span');
+        price.className = 'price';
+        price.textContent = formatBdt(item.priceBdt);
+
+        const addBtn = document.createElement('button');
+        addBtn.className = 'btn-primary';
+        addBtn.type = 'button';
+        addBtn.textContent = 'Add';
+        addBtn.addEventListener('click', () => updateCartItem(item.id, 1));
+
+        footer.append(price, addBtn);
+        card.append(top, footer);
+        el.catalogGrid.appendChild(card);
+      }
+    }
+
+    async function updateCartItem(productId, delta) {
+      const existing = state.cart.find((entry) => entry.productId === productId);
+      const nextQty = (existing ? existing.quantity : 0) + delta;
+      const res = await fetch('/api/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productId, quantity: Math.max(0, nextQty) }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        state.cart = data.items || [];
+        renderCart(data.subtotalBdt || 0);
+      }
+    }
+
+    async function clearCart() {
+      const res = await fetch('/api/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clear: true }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        state.cart = data.items || [];
+        renderCart(data.subtotalBdt || 0);
+      }
+    }
+
+    function renderCart(subtotalBdt) {
+      el.cartList.innerHTML = '';
+      if (!state.cart.length) {
+        const empty = document.createElement('div');
+        empty.className = 'muted';
+        empty.textContent = 'Your cart is empty. Add an item to test checkout telemetry.';
+        el.cartList.appendChild(empty);
+      } else {
+        for (const item of state.cart) {
+          const row = document.createElement('div');
+          row.className = 'cart-row';
+
+          const info = document.createElement('div');
+          info.textContent = `${item.name} (${formatBdt(item.lineTotalBdt)})`;
+
+          const controls = document.createElement('div');
+          controls.className = 'cart-qty';
+
+          const dec = document.createElement('button');
+          dec.className = 'btn-ghost';
+          dec.type = 'button';
+          dec.textContent = '-';
+          dec.addEventListener('click', () => updateCartItem(item.productId, -1));
+
+          const qty = document.createElement('span');
+          qty.textContent = String(item.quantity);
+
+          const inc = document.createElement('button');
+          inc.className = 'btn-ghost';
+          inc.type = 'button';
+          inc.textContent = '+';
+          inc.addEventListener('click', () => updateCartItem(item.productId, 1));
+
+          controls.append(dec, qty, inc);
+          row.append(info, controls);
+          el.cartList.appendChild(row);
+        }
+      }
+      el.cartTotal.textContent = formatBdt(subtotalBdt);
+    }
+
+    async function checkout() {
+      el.checkoutBtn.disabled = true;
+      const started = performance.now();
+      try {
+        const res = await fetch('/api/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paymentMethod: 'kolapata_wallet' }),
+        });
+        const elapsedMs = Math.round(performance.now() - started);
+        const body = await res.json();
+        el.checkoutStatus.className = 'status-box ' + (res.ok ? 'ok' : 'err');
+        el.checkoutStatus.textContent = JSON.stringify({ httpStatus: res.status, elapsedMs, ...body }, null, 2);
+        if (res.ok) {
+          state.cart = [];
+          renderCart(0);
+        }
+      } catch (err) {
+        el.checkoutStatus.className = 'status-box err';
+        el.checkoutStatus.textContent = `Request failed: ${err.message}`;
+      } finally {
+        el.checkoutBtn.disabled = false;
+        refreshHealth();
+      }
+    }
+
+    async function loadFaultMode() {
+      try {
+        const res = await fetch('/api/dev/faults');
+        if (res.status === 403) {
+          state.faultsAvailable = false;
+          el.faultPanel.querySelector('p').textContent = 'Fault injection controls are disabled (NODE_ENV=production).';
+          el.faultButtons.style.display = 'none';
+          return;
+        }
+        const data = await res.json();
+        state.mode = data.mode || 'normal';
+        updateFaultButtons();
+      } catch (_err) {
+        // Ignore transient startup error
+      }
+    }
+
+    async function setFaultMode(mode) {
+      const res = await fetch('/api/dev/faults', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        state.mode = data.mode;
+        await refreshHealth();
+      }
+    }
+
+    function updateFaultButtons() {
+      el.faultModeLabel.textContent = `mode: ${state.mode}`;
+      for (const btn of el.faultButtons.querySelectorAll('button')) {
+        btn.classList.toggle('active', btn.dataset.mode === state.mode);
+      }
+    }
+
+    el.clearCartBtn.addEventListener('click', clearCart);
+    el.checkoutBtn.addEventListener('click', checkout);
+    el.faultButtons.addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-mode]');
+      if (btn && state.faultsAvailable) {
+        setFaultMode(btn.dataset.mode);
+      }
+    });
+
+    (async function init() {
+      await Promise.all([refreshHealth(), loadProducts(), loadFaultMode()]);
+      setInterval(refreshHealth, 10000);
+    })();
+  </script>
+</body>
+</html>

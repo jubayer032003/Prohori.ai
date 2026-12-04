@@ -9,11 +9,13 @@ description = "PROHORI.AI incident intelligence foundation"
 requires-python = ">=3.12"
 dependencies = [
   "alembic>=1.14,<2",
+  "argon2-cffi>=23.1,<26",
   "asyncpg>=0.30,<1",
   "fastapi>=0.115,<1",
   "httpx>=0.28,<1",
   # FastAPI 0.165.1's native telemetry requires the pre-1.46 get_logger signature.
   "opentelemetry-api>=1.45.3,<1.46",
+  "opentelemetry-proto>=1.29,<2",
   "prometheus-client>=0.21,<1",
   "pydantic-settings>=2.7,<3",
   "PyYAML>=6.0.2,<7",

@@ -54,6 +54,18 @@ class Settings(BaseSettings):
     traces_provider: str = "live"
     fixture_root: str = "/app/fixtures"
     otlp_http_endpoint: str = "http://localhost:4318"
+    public_ingestion_url: str = "http://localhost:8000"
+    customer_default_slo_target: float = Field(default=0.999, gt=0, lt=1)
+    customer_default_latency_threshold_ms: int = Field(default=500, ge=1, le=120_000)
+    customer_default_error_rate_alert_threshold: float = Field(default=0.05, gt=0, le=1)
+    customer_max_projects_per_workspace: int = Field(default=10, ge=1, le=1_000)
+    customer_max_keys_per_project: int = Field(default=10, ge=1, le=1_000)
+    customer_max_services_per_project: int = Field(default=25, ge=1, le=10_000)
+    customer_ingest_rpm: int = Field(default=1_200, ge=1, le=1_000_000)
+    customer_ingest_daily_requests: int = Field(default=250_000, ge=1, le=100_000_000)
+    customer_ingest_daily_bytes: int = Field(
+        default=64 * 1024 * 1024, ge=1_024, le=10 * 1024 * 1024 * 1024
+    )
     prometheus_url: str = "http://localhost:9090"
     loki_url: str = "http://localhost:3100"
     tempo_url: str = "http://localhost:3200"
