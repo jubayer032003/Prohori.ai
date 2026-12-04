@@ -1,0 +1,56 @@
+name: prohori-ai
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-prohori}
+      POSTGRES_USER: ${POSTGRES_USER:-prohori}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prohori}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-prohori} -d ${POSTGRES_DB:-prohori}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - prohori-db:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      PROHORI_DATABASE_URL: postgresql+asyncpg://prohori:prohori@postgres:5432/prohori
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "8000:8000"
+    stop_grace_period: 20s
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "prohori.worker.main"]
+    env_file: .env
+    environment:
+      PROHORI_DATABASE_URL: postgresql+asyncpg://prohori:prohori@postgres:5432/prohori
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 20s
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+
+volumes:
+  prohori-db:

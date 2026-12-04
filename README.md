@@ -1,1 +1,108 @@
-# Prohori.ai
+# PROHORI.AI
+
+**Observe. Reason. Protect.**
+
+PROHORI.AI is the engineering foundation for an autonomous, evidence-driven incident intelligence and safe remediation platform over the fictional Kolapata Pay service mesh. Phase 1 is deliberately production-inspired but not production-ready: it establishes executable boundaries, durable schema, lifecycle safety and a real-data-only console without pretending that telemetry, AI or remediation already works.
+
+## What exists
+
+- Python 3.12 FastAPI API and separate worker from one hexagonal modular monolith.
+- Framework-free domain, ten mandatory ports, eight-stage pipeline contracts and exact incident lifecycle.
+- PostgreSQL/Alembic foundation with event stream, CQRS projection, transactional outbox and idempotency records.
+- Repeatable seed for eight documented services.
+- React/Vite/strict TypeScript/Tailwind overview using live API data.
+- Architecture, unit, contract and opt-in PostgreSQL integration tests.
+
+See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status.
+
+## Docker setup
+
+Requirements: Docker with Compose v2.
+
+```bash
+cp .env.example .env
+docker compose up -d postgres
+docker compose run --rm backend alembic upgrade head
+docker compose run --rm backend python -m prohori.adapters.persistence.seed
+docker compose up --build backend worker frontend
+```
+
+Open the console at <http://localhost:5173>, API docs at <http://localhost:8000/docs>, health at <http://localhost:8000/health>, and readiness at <http://localhost:8000/ready>.
+
+Verify the running stack:
+
+```bash
+docker compose ps
+curl http://localhost:8000/ready
+curl http://localhost:8000/api/v1/services
+curl http://localhost:5173/api/v1/system/status
+```
+
+Shutdown:
+
+```bash
+docker compose down
+```
+
+The named PostgreSQL volume is retained. Use `docker compose down -v` only when you intentionally want to delete local database data.
+
+## Native development
+
+Backend:
+
+```bash
+cd backend
+python -m venv .venv
+.venv/Scripts/activate
+python -m pip install -e ".[dev]"
+alembic upgrade head
+python -m prohori.adapters.persistence.seed
+uvicorn prohori.api.app:create_app --factory --reload
+```
+
+On macOS/Linux activate with `source .venv/bin/activate`. Start the worker separately with `python -m prohori.worker.main`.
+
+Frontend:
+
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
+
+Make shortcuts are `make setup`, `make dev`, `make migrate`, `make seed`, `make test`, `make lint`, `make build` and `make down`. The commands above are their Windows-friendly equivalents.
+
+## Environment
+
+Copy `.env.example` to `.env`. `PROHORI_DATABASE_URL` is required outside the Compose default. `PROHORI_CORS_ORIGINS`, `PROHORI_AUTONOMY_LEVEL` and `PROHORI_ADAPTER_MODE` are safe configuration boundaries. Never commit real credentials. The API never returns the database URL or secrets.
+
+## Verification
+
+```bash
+cd backend
+pytest -m "not integration"
+ruff check .
+ruff format --check .
+
+cd ../frontend
+pnpm lint
+pnpm typecheck
+pnpm build
+```
+
+PostgreSQL constraint tests are explicitly separated:
+
+```bash
+set TEST_DATABASE_URL=postgresql+asyncpg://prohori:prohori@localhost:5432/prohori_test
+pytest -m integration
+```
+
+Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations reached head, the seed remained at exactly eight services after two executions, all 31 backend tests passed with PostgreSQL enabled, and the frontend reverse proxy returned live database-backed API responses.
+
+## Architectural boundaries
+
+`domain` imports no framework or infrastructure. The AST architecture test enforces this. API and future UI commands are driving adapters; PostgreSQL, telemetry, reasoning, Git and notification implementations are driven adapters behind domain-owned protocols. Concrete wiring belongs in `bootstrap.py`. Incident history is append-only, external effects use the outbox plus idempotency, and no model may bypass deterministic safety policy.
+
+## Current limitations
+
+No fixture pack was present in the initial repository. Live OTel collection, SLO evaluation, evidence correlation, attribution, AI agent behavior, remediation, verification, multi-instance load balancing and scenarios A-R are not implemented in Phase 1. The worker truthfully idles after initialization. `/ready` fails when PostgreSQL is unavailable; `/health` remains a process-liveness check.
