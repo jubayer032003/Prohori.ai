@@ -8,8 +8,8 @@ remains tracked in [deferred acceptance](deferred-acceptance.md).
 | R1 | Honest edge SLI, exclusions, budget and multi-window burn | `domain/slo`, Observe stage | 3 | partial: verified core. DEFER-002, DEFER-003 and DEFER-004 remain open |
 | R2 | Object/field/value/change attribution with metric, log and trace evidence | `domain/attribution`, Attribute stage | 4 | partial: exact supported proposals and abstention verified on development inputs; full live and variant acceptance open |
 | R3 | Blast radius, retry amplification and measured severity | `domain/slo/detection.py` | 3 | partial: verified core. DEFER-002, DEFER-003 and DEFER-004 remain open |
-| R4 | Ordered recovery ladder and safety classification | `domain/safety`, `application/saga` | 6 | Partial: policy/model foundation |
-| R5 | Approved, idempotent, reversible execution and audit | Remediation port, event/outbox stores | 7 | Partial: contracts, live schema and idempotency/outbox transaction tests |
+| R4 | Ordered recovery ladder and safety classification | `domain/safety`, `application/safety_authority.py` | 6 | partial: ordered chain and exact field-restoration authorization using simulated state; broader actions and live authority remain open |
+| R5 | Approved, idempotent, reversible execution and audit | Safety authority, Remediation port, event/outbox stores | 7 | partial: digest-bound approval, revocation, expiry and revalidation verified; execution and verification remain open |
 | R6 | Full injected chain, failure escalation and verified human closure | Verify stage, scenario runner | 9 | Partial: lifecycle rule only |
 | R7 | Real OTel Collector into metrics/logs/traces backends | `adapters/telemetry`, `infrastructure/otel` | 2 | Implemented: real ingestion/retrieval integration test |
 | R8 | 72h evaluator, four tiers, gaps, latency/merchant/low-traffic policies | `domain/slo`, Observe adapters | 3 | partial: verified core and canonical historical replay. DEFER-001 through DEFER-004 remain open |
@@ -20,7 +20,7 @@ remains tracked in [deferred acceptance](deferred-acceptance.md).
 | R13 | Platform self-observability, own SLO and dead-man switch | OTel instrumentation, alerts | 10 | Partial: API/Collector metrics and health; own SLO/dead-man alert pending |
 | R14 | Calibration, post-incident review and correction reuse | attribution review, Learn stage | 11 | partial: operator review history and versioned corrections; calibration and reuse open |
 | R15 | Bounded typed-tool agent with human checkpoints and trajectory | `application/agent`, Reasoning port | 5.1 | partial: durable loop, typed tool registry, Groq Cloud (`openai/gpt-oss-120b`) live verification, OpenAI transport, shared rate limiting, request-driven evidence refresh, control policy and human checkpoints. Official organizer fixture acceptance remains open. |
-| R16 | Input/tool/output/policy/budget guardrails outside model | `application/agent/tools.py`, `domain/guardrails` | 6–8 | partial: independent agent gateway and development Q/R cases. Complete remediation safety chain and organizer acceptance are open. |
+| R16 | Input/tool/output/policy/budget guardrails outside model | `application/agent/tools.py`, `domain/safety` | 6–8 | partial: independent agent gateway, token reservations and operational guard chain; live authority and organizer acceptance remain open |
 | R17 | 2+ APIs behind local load balancer, separate worker, shared state | compose/HAProxy/deployment | 10 | Partial: verified shared store, API and separate worker; multi-instance HAProxy pending |
 
 ## Scenario coverage plan

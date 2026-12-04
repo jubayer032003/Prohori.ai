@@ -1,5 +1,12 @@
 # Phase Status
 
+## Phase 6 — partial
+
+Operational safety evaluates a confirmed attribution against exact target state, runs the ordered
+guard chain and binds a named operator's approval to the digested action. PostgreSQL persists
+evaluations, decisions and revocations. The current target-state source is development-only.
+See [Phase 6 validation](verification/phase-6-validation.md) for the acceptance boundary.
+
 ## Phase 5.1 — implemented (internal acceptance verified)
 
 Groq Cloud (`openai/gpt-oss-120b`, `reasoning_effort=low`, `include_reasoning=false`) is integrated

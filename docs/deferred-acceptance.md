@@ -19,3 +19,9 @@ Close each item only after its acceptance evidence is recorded in the requiremen
 | DEFER-007 | R10 | Wider reporter and mechanism variants | Exercise HTTP/2, ambient waypoint and synthetic partial ejection cases with independent expected classifications. | Phase 11 |
 | DEFER-008 | R3, R10, R12 | Sustaining retry analysis and shared-cause alert grouping | A change removal with persistent retry load, and expanded topology with unrelated controls. Verify cause/symptom separation and defensible grouping with original histories intact. | Phases 9 and 11 |
 | DEFER-009 | R2, R3, R9, R10 | Official organizer attribution fixtures | Obtain released organizer fixtures. Preserve checksums and run the applicable attribution scenarios and withheld variants. | Pending external availability |
+
+## Phase 6 handoff
+
+Pure-Groq successful attribution within the reconciled provider reservation budget remains a
+Phase 5 optimization acceptance item. Preserve the hybrid Groq/rules record as such. A repeat
+requires an approved development run with measured provider usage and no fallback.

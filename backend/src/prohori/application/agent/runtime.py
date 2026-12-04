@@ -57,7 +57,7 @@ class AgentStore(Protocol):
         job: dict,
         now: datetime,
         *,
-        model_cost: tuple[int, int] | None = None,
+        model_cost: tuple[int, ...] | None = None,
         tool: tuple[str, str] | None = None,
     ) -> str | None: ...
     async def finish(
@@ -356,6 +356,21 @@ class AgentRuntime:
             )
             return
         estimated_call_tokens = est_input_tokens + context.output_tokens
+        if is_external and estimated_call_tokens > max(
+            0,
+            limits.total_tokens
+            - max(
+                job["usage"].get("charged_provider_tokens", 0),
+                job["usage"].get("actual_total_tokens", 0),
+            ),
+        ):
+            await self.store.finish(
+                job,
+                {"reason": "provider_token_reservation_limit"},
+                AgentState.EXHAUSTED,
+                self.clock.now(),
+            )
+            return
         if is_external:
             wait_seconds, rl_reason = await self.store.reserve_rate_limit(
                 provider_name, self.rate_limits, estimated_call_tokens, now
@@ -401,9 +416,12 @@ class AgentRuntime:
                     self.clock.now(),
                 )
                 return
-        reservation = await self.store.reserve(
-            job, self.clock.now(), model_cost=(request_bytes, context.output_tokens)
+        model_cost = (
+            (request_bytes, context.output_tokens, estimated_call_tokens)
+            if is_external
+            else (request_bytes, context.output_tokens)
         )
+        reservation = await self.store.reserve(job, self.clock.now(), model_cost=model_cost)
         if reservation:
             await self.store.finish(
                 job, {"reason": reservation}, AgentState.EXHAUSTED, self.clock.now()
@@ -440,6 +458,7 @@ class AgentRuntime:
             "output_tokens": reply.output_tokens,
             "reasoning_tokens": reply.reasoning_tokens,
             "total_tokens": actual_total,
+            "provider_token_reservation": estimated_call_tokens if is_external else 0,
             "estimated_input_tokens": est_input_tokens if is_external else 0,
             "reserved_output_tokens": context.output_tokens if is_external else 0,
             "request_bytes": request_bytes,
@@ -457,7 +476,10 @@ class AgentRuntime:
             event["error_detail"] = reply.error_detail
         outcome = AgentState.RUNNING
         next_run_at: datetime | None = None
-        if reply.status == "rate_limited":
+        if is_external and actual_total is not None and actual_total > estimated_call_tokens:
+            event.update(reason="provider_usage_exceeded_reservation", rejected=True)
+            outcome = AgentState.EXHAUSTED
+        elif reply.status == "rate_limited":
             wait = reply.retry_after_seconds if reply.retry_after_seconds else 5.0
             throttles = job["usage"].get("rate_limited_events", 0)
             event["throttled"] = True

@@ -21,12 +21,18 @@ from prohori.adapters.persistence.models import (
     ServiceRow,
 )
 from prohori.adapters.persistence.reliability_models import EvaluationRow
+from prohori.adapters.persistence.safety import (
+    LocalTargetState,
+    SafetyProposalRow,
+    SqlSafetyAuthority,
+)
 from prohori.adapters.reasoning.providers import (
     FaultReasoning,
     GroqReasoning,
     OpenAIReasoning,
     RulesReasoning,
 )
+from prohori.application.investigation import Review
 from prohori.bootstrap import build_container
 from prohori.config import Settings
 from prohori.domain.agent import AgentState, OperatorDecision, ReasoningReply, ToolRequest
@@ -113,7 +119,12 @@ async def run(request):
             }
             for identity, kind in zip(ids, ("metric", "log", "trace"), strict=True)
         ]
-        field = {"path": ["spec", "limit"], "before": 20, "after": 2, "operation": "modified"}
+        field = {
+            "path": ["spec", "trafficPolicy", "connectionPool", "tcp", "maxConnections"],
+            "before": 20,
+            "after": 2,
+            "operation": "modified",
+        }
         candidate = {
             "id": "cause",
             "eligible": True,
@@ -137,7 +148,12 @@ async def run(request):
                 "changes": [
                     {
                         "id": "change-1",
-                        "object": {"name": service},
+                        "object": {
+                            "name": service,
+                            "service": service,
+                            "kind": "DestinationRule",
+                            "namespace": "payments",
+                        },
                         "fields": [field],
                         "source": "git",
                     }
@@ -173,15 +189,23 @@ async def run(request):
         )
         async with container.database.session() as session, session.begin():
             agents = select(AgentSessionRow.id).where(AgentSessionRow.incident_id == incident)
+            proposals = select(SafetyProposalRow.id).where(
+                SafetyProposalRow.incident_id == incident
+            )
             bound = (incident, investigation)
             for model in (OutboxRow, EventStoreRow):
                 await session.execute(
                     delete(model).where(
-                        (model.aggregate_id.in_(agents)) | model.aggregate_id.in_(bound)
+                        model.aggregate_id.in_(agents)
+                        | model.aggregate_id.in_(bound)
+                        | model.aggregate_id.in_(proposals)
                     )
                 )
             await session.execute(
                 delete(AgentSessionRow).where(AgentSessionRow.incident_id == incident)
+            )
+            await session.execute(
+                delete(SafetyProposalRow).where(SafetyProposalRow.incident_id == incident)
             )
             await session.execute(
                 delete(InvestigationRow).where(InvestigationRow.id == investigation)
@@ -203,6 +227,119 @@ async def advance(agent, identity, limit=18):
         if row["state"] not in {"queued", "running"}:
             return row
     pytest.fail("Agent did not stop within expected budget")
+
+
+@pytest.mark.parametrize(
+    "case", ["approve_revoke", "emergency", "controller", "stale", "stop", "expired"]
+)
+async def test_operational_authorization_from_confirmed_incident(run, tmp_path, case):
+    agent, identity, _, clock, database = run
+    job = await agent.store.get(identity)
+    incident = job["incident_id"]
+    report = await agent.investigations.store.get(job["investigation_id"])
+    await agent.investigations.review(
+        incident,
+        Review(
+            report["version"],
+            "confirm",
+            None,
+            "test",
+            "operator",
+            "Reviewed scoped and linked incident evidence",
+            uuid4().hex,
+            False,
+        ),
+    )
+    controls = await agent.store.controls(AutonomyLevel.L0_OBSERVE)
+    await agent.store.change_controls(
+        controls["version"],
+        AutonomyLevel.L2_APPROVAL,
+        False,
+        "test",
+        uuid4().hex,
+        False,
+        clock.now(),
+    )
+    path = tmp_path / "safety-state.json"
+    source = SqlSafetyAuthority(
+        database, LocalTargetState(path), clock, recency_minutes=30, age_seconds=120, ttl_seconds=60
+    )
+    target = report["correlation"]["changes"][0]["object"]
+    field = report["correlation"]["changes"][0]["fields"][0]
+    state = {
+        "target": target,
+        "revision": "rev-2",
+        "fields": {".".join(field["path"]): field["after"]},
+        "observed_at": clock.now().isoformat(),
+        "changed_at": (clock.now() - timedelta(hours=1)).isoformat(),
+        "actor_type": "automation",
+        "emergency": case == "emergency",
+        "owner": "gitops",
+        "source": "live_patch" if case == "controller" else "git",
+        "drift": False,
+        "reconciling": False,
+        "sync_allowed": True,
+        "scope": [target["service"]],
+    }
+    path.write_text(json.dumps([state]), encoding="utf-8")
+    with pytest.raises(ValueError, match="agent_session_not_approved_in_scope"):
+        await source.start(incident, "test", uuid4().hex, True, agent_session=identity)
+    proposal, duplicate = await asyncio.gather(
+        *(source.start(incident, "test", uuid4().hex, False) for _ in range(2))
+    )
+    if case in {"emergency", "controller"}:
+        assert proposal["decision"]["status"] == "blocked" and proposal["approval"] is None
+        return
+    assert proposal["id"] == duplicate["id"] and proposal["decision"]["status"] == "needs_review"
+    accepted = await source.update(
+        proposal["id"],
+        version=proposal["version"],
+        action="approve",
+        key=uuid4().hex,
+        actor="test",
+        rationale="Reviewed exact field restoration",
+    )
+    command = accepted["decision"]["authorization"]
+    assert command["revision"] == "rev-2" and command["provenance"] == "local-simulated"
+    if case == "approve_revoke":
+        await source.update(
+            proposal["id"],
+            version=accepted["version"],
+            action="revoke",
+            key=uuid4().hex,
+            actor="test",
+            rationale="Withdraw this exact operational approval",
+        )
+    elif case == "stale":
+        path.write_text(json.dumps([state | {"revision": "rev-3"}]), encoding="utf-8")
+    elif case == "stop":
+        controls = await agent.store.controls(AutonomyLevel.L0_OBSERVE)
+        await agent.store.change_controls(
+            controls["version"], None, True, "test", uuid4().hex, False, clock.now()
+        )
+    else:
+        clock.time += timedelta(seconds=61)
+        await source.expire_due()
+    current = await source.update(proposal["id"])
+    assert current["decision"]["authorization"] is None
+    assert (
+        current["approval"]["status"]
+        == {
+            "approve_revoke": "revoked",
+            "stale": "superseded",
+            "stop": "superseded",
+            "expired": "expired",
+        }[case]
+    )
+    async with database.session() as session:
+        events = list(
+            await session.scalars(
+                select(EventStoreRow).where(EventStoreRow.aggregate_id == proposal["id"])
+            )
+        )
+        assert len(events) >= 3
+        for event in events:
+            assert await session.get(OutboxRow, event.event_id)
 
 
 async def test_dynamic_provider_path_persists_evidence_and_requires_human_review(run):
@@ -447,3 +584,61 @@ async def test_groq_multiturn_rate_limit_backoff_and_actual_token_accounting(run
     providers_info = await agent.providers()
     assert providers_info["primary"]["status"] == "operational"
     assert providers_info["rate_limit"] is not None
+
+
+async def test_uncertain_provider_charge_survives_restart_and_caps_next_request(run):
+    agent, identity, _, clock, _ = run
+    lease = await agent.store.claim(clock.now(), agent.limits)
+    limit = lease["limits"]["total_tokens"]
+    assert await agent.store.reserve(lease, clock.now(), model_cost=(100, 20, limit - 50)) is None
+    clock.time += timedelta(seconds=40)
+    recovered = await agent.store.claim(clock.now(), agent.limits)
+    assert recovered["id"] == identity
+    refusal = await agent.store.reserve(recovered, clock.now(), model_cost=(100, 20, 100))
+    assert refusal == "provider_token_reservation_limit"
+    assert (await agent.store.get(identity))["usage"]["charged_provider_tokens"] == limit - 50
+
+
+async def test_approved_agent_recommendation_still_needs_separate_operational_review(run, tmp_path):
+    agent, identity, _, clock, database = run
+
+    class RestorationReasoning(RulesReasoning):
+        async def decide(self, request):
+            reply = await super().decide(request)
+            if reply.call.name == "propose_attribution":
+                return self._call("propose_remediation", **reply.call.arguments)
+            return reply
+
+    agent.reasoning = RestorationReasoning()
+    job = await advance(agent, identity)
+    assert job["state"] == "waiting_for_review"
+    review = OperatorDecision(
+        job["version"], "approve", "Review the proposed restoration", "test", uuid4().hex
+    )
+    assert (await agent.respond(identity, job["checkpoint"]["id"], review))["state"] == "completed"
+    report = await agent.investigations.store.get(job["investigation_id"])
+    incident = job["incident_id"]
+    await agent.investigations.review(
+        incident,
+        Review(
+            report["version"],
+            "confirm",
+            None,
+            "test",
+            "operator",
+            "Confirm the exact scoped attribution",
+            uuid4().hex,
+            False,
+        ),
+    )
+    source = SqlSafetyAuthority(
+        database,
+        LocalTargetState(tmp_path / "absent.json"),
+        clock,
+        recency_minutes=30,
+        age_seconds=120,
+        ttl_seconds=60,
+    )
+    proposal = await source.start(incident, "test", uuid4().hex, False, agent_session=identity)
+    assert proposal["proposal"]["agent_session_id"] == identity
+    assert proposal["decision"]["authorization"] is None

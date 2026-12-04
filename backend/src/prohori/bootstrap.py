@@ -8,6 +8,7 @@ from prohori.adapters.persistence.investigation import SqlInvestigationStore
 from prohori.adapters.persistence.investigation_evidence import SqlInvestigationEvidence
 from prohori.adapters.persistence.monitoring import LocalInbox, SqlMonitoringStore
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
+from prohori.adapters.persistence.safety import LocalTargetState, SqlSafetyAuthority
 from prohori.adapters.reasoning.providers import (
     FaultReasoning,
     GroqReasoning,
@@ -36,6 +37,7 @@ from prohori.domain.ports.contracts import IncidentCommand
 
 @dataclass(slots=True)
 class Container:
+    safety: SqlSafetyAuthority
     settings: Settings
     database: Database
     telemetry: TelemetryGateway
@@ -139,6 +141,18 @@ def build_container(
         ),
     )
     return Container(
+        safety=SqlSafetyAuthority(
+            resolved_database,
+            LocalTargetState(
+                Path(resolved.fixture_root) / "changes" / "safety-state.json"
+                if resolved.environment == "development" and resolved.safety_enable_simulated_state
+                else None
+            ),
+            clock,
+            recency_minutes=resolved.human_change_recency_minutes,
+            age_seconds=resolved.safety_snapshot_seconds,
+            ttl_seconds=resolved.safety_approval_seconds,
+        ),
         settings=resolved,
         database=resolved_database,
         telemetry=telemetry,

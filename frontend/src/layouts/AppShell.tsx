@@ -35,6 +35,7 @@ export function AppShell({ children }: PropsWithChildren) {
           <a href="#reliability" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Reliability</a>
           <a href="#investigations" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Investigations</a>
           <a href="#agent" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">AI Agent</a>
+          <a href="#safety" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Operational safety</a>
         </nav>
       </aside>
       <main className="lg:pl-64">

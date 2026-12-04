@@ -109,6 +109,10 @@ Copy `.env.example` to `.env`. `PROHORI_DATABASE_URL` is required outside the Co
 
 ## Verification
 
+The **Operational safety** panel evaluates a confirmed incident attribution and records a separate
+operator decision. The default configuration withholds authorization when target state is missing.
+See [Safety engine](docs/safety-engine.md) and [Operational authorization](docs/operational-authorization.md).
+
 ```bash
 cd backend
 pytest -m "not integration"

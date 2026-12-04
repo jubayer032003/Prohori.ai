@@ -503,6 +503,13 @@ class SqlAgentStore:
             usage = dict(row.data["usage"])
             kind, payload = "agent_model_reserved", {}
             if model_cost:
+                if len(model_cost) == 3:
+                    charged = max(
+                        usage.get("charged_provider_tokens", 0), usage.get("actual_total_tokens", 0)
+                    )
+                    if charged + model_cost[2] > policy.total_tokens:
+                        return "provider_token_reservation_limit"
+                    usage["charged_provider_tokens"] = charged + model_cost[2]
                 charges = {
                     "steps": 1,
                     "model_calls": 1,
@@ -517,6 +524,7 @@ class SqlAgentStore:
                     "step": usage["steps"],
                     "input_units": model_cost[0],
                     "output_reserved": model_cost[1],
+                    "provider_token_reservation": model_cost[2] if len(model_cost) == 3 else 0,
                 }
             if tool:
                 name, identity = tool
@@ -547,7 +555,20 @@ class SqlAgentStore:
                 next_run_at = None
                 event = {
                     key: event[key]
-                    for key in ("step", "provider", "model", "provider_status", "duration_ms")
+                    for key in (
+                        "step",
+                        "provider",
+                        "model",
+                        "provider_status",
+                        "duration_ms",
+                        "input_tokens",
+                        "output_tokens",
+                        "reasoning_tokens",
+                        "total_tokens",
+                        "provider_token_reservation",
+                        "estimated_input_tokens",
+                        "reserved_output_tokens",
+                    )
                     if key in event
                 }
                 event.update(
@@ -583,6 +604,13 @@ class SqlAgentStore:
                 usage["actual_reasoning_tokens"] += event["reasoning_tokens"]
             if isinstance(event.get("total_tokens"), int):
                 usage["actual_total_tokens"] += event["total_tokens"]
+                if reserved := event.get("provider_token_reservation"):
+                    usage["charged_provider_tokens"] = max(
+                        usage["actual_total_tokens"],
+                        usage.get("charged_provider_tokens", reserved)
+                        - reserved
+                        + event["total_tokens"],
+                    )
             if event.get("throttled"):
                 usage["rate_limited_events"] += 1
             if event.get("rejected"):

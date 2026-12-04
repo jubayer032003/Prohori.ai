@@ -29,4 +29,9 @@ produce a proposal once the switch is active.
 
 Sessions start with an autonomy ceiling. A later control change cannot silently raise the authority
 of an already-queued session. Approvals expire without authority to act. L1 permits review-only
-proposals; infrastructure execution remains disabled until Phase 6/7.
+proposals. Infrastructure execution is scheduled for Phase 7.
+
+An external provider turn reserves estimated input plus maximum completion before dispatch. A
+reported total reconciles that reservation. Uncertain calls retain their charge, and a provider
+overage stops the session before the returned tool is authorized. The provider's tokenizer can
+still report an overage for a request already sent.

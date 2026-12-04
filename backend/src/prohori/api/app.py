@@ -12,6 +12,7 @@ from prohori.adapters.persistence import Database, SqlServiceRepository
 from prohori.api.agent import router as agent_router
 from prohori.api.investigation import router as investigation_router
 from prohori.api.reliability import router as reliability_router
+from prohori.api.safety import router as safety_router
 from prohori.api.schemas import (
     HealthResponse,
     ReadinessResponse,
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.monitoring = container.monitoring
     app.state.investigations = container.investigations
     app.state.agent = container.agent
+    app.state.safety = container.safety
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
@@ -170,5 +172,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(reliability_router)
     app.include_router(investigation_router)
     app.include_router(agent_router)
+    app.include_router(safety_router)
 
     return app

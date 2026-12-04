@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     error_budget_window_days: int = 30
     low_traffic_minimum_requests: int = 100
     human_change_recency_minutes: int = 30
+    safety_snapshot_seconds: int = Field(default=120, ge=10, le=600)
+    safety_approval_seconds: int = Field(default=900, ge=30, le=3600)
+    safety_enable_simulated_state: bool = False
     verification_hold_seconds: int = 300
     investigation_auto_start: bool = False
     investigation_services: int = Field(default=5, ge=1, le=8)
