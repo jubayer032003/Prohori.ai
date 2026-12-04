@@ -1,4 +1,30 @@
-# Phase 1 Status
+# Phase Status
+
+## Phase 2 — implemented
+
+Verified on 2026-12-04 with Docker Desktop 4.101.0 / Engine 29.10.1.
+
+- Real Collector 0.165.0, Prometheus 3.16.0, Loki 3.7.8 and Tempo 3.1.1 are running with
+  named volumes and localhost-only management ports.
+- Checksum-validated, explicitly `specification-derived` Scenario A data replays through OTLP with
+  durable sessions, stable evidence IDs, checkpoints, deterministic time rebasing and deduplication.
+- Independent live/fixture query-port adapters are selected per signal in `bootstrap.py`. Queries
+  are bounded, semantic normalization stays outside the domain, and failures return evidence gaps
+  without synthetic fallback.
+- A live replay emitted and retrieved metrics, logs and traces from their separate stores. Exact
+  request, trace and span IDs survived ingestion and the correlation endpoint returned no gaps.
+- A controlled Loki outage reported it unavailable while other stores remained accessible. After
+  restart, the persisted log was retrieved and Loki returned ready.
+- Alembic reached `20261204_0002`; 33 unit/architecture/contract tests and 4 live integration tests
+  passed. Ruff, ESLint, strict TypeScript and the Vite production build passed.
+- The actual-health topology, signal explorer, replay controls and evidence gaps are visible in the
+  frontend.
+
+The official fixture pack remains absent. Scenario A is not official scenario acceptance; B-D
+fixture packs and Phase 3 business calculations remain pending. A five-minute replay does not prove
+a one-hour evidence window.
+
+## Phase 1
 
 Phase 1.1 runtime stabilization is complete. The Compose stack was verified on Docker Desktop 4.101.0 with Docker Engine 29.10.1 on 2026-12-04.
 
@@ -28,7 +54,8 @@ All runtime behavior for R1-R17 and scenarios A-R beyond the Phase 1 foundation 
 
 ## Known blockers
 
-- The official fixture directories referenced by the specification were not present in the empty repository.
+- The official fixture directories referenced by the specification were not present. The Phase 2
+  Scenario A data is clearly labeled specification-derived.
 - No critical Phase 1 runtime blocker remains. Phase 2 must not infer that missing telemetry fixtures or later-phase adapters are implemented.
 
 ## Verification record
@@ -40,7 +67,7 @@ All runtime behavior for R1-R17 and scenarios A-R beyond the Phase 1 foundation 
 - Backend: all 31 architecture, contract, integration and unit tests passed.
 - Backend: Ruff lint and format checks passed across 54 Python files.
 - API: `/health` returned `alive`; `/ready` returned database `ready`; system status and services both reported 8 persisted services; SLO target was 0.999 with four burn tiers.
-- Worker: started separately and truthfully reported that Phase 1 does not dispatch pipeline work.
+- Worker: started separately and now dispatches durable Phase 2 replay sessions.
 - Frontend: Nginx returned 200 and its `/api` reverse proxy returned database `ready` plus all 8 services.
 - Frontend: ESLint, strict TypeScript checking and the Vite production build passed.
 
@@ -52,11 +79,14 @@ All runtime behavior for R1-R17 and scenarios A-R beyond the Phase 1 foundation 
 - Add generated TypeScript API types after the endpoint surface expands.
 - Remove the current Starlette TestClient/httpx and Python 3.14 pytest-asyncio deprecation warnings during the next dependency maintenance pass; they do not affect the Python 3.12 container runtime.
 
-## Phase 2 integration instructions
+## Phase 3 integration contract
 
-1. Implement fixture and live `MetricsQuery`, `LogQuery`, and `TraceQuery` adapters without changing domain signatures in `backend/src/prohori/domain/ports/contracts.py`.
-2. Add Collector configuration under `infrastructure/otel/` using OTLP and Prometheus receivers plus memory limiter, resource, semantic-convention transform, tail sampling and batch processors.
-3. Normalize vendor/old semantic attributes only inside telemetry adapters. Store raw payloads in `evidence.payload` and stable locators in `evidence.locator`.
-4. Register adapters by `PROHORI_ADAPTER_MODE` in `backend/src/prohori/bootstrap.py`.
-5. Return `EvidenceGap` for scrape gaps, sampled traces and unavailable backends. Never substitute empty evidence.
-6. Emit one correlation ID across Collector ingestion, observation/event persistence and pipeline stage metadata.
+1. Consume canonical request observations through the existing query ports; do not parse backend
+   response formats in domain logic.
+2. Preserve actual-zero versus unavailable semantics when computing availability, latency,
+   exclusions, budgets and burn rates.
+3. Keep Part II corrected Scenario B-D arithmetic authoritative and add distinct provenance for any
+   new non-official fixtures.
+4. Carry evidence IDs and exact correlation identifiers into every calculated result.
+5. Do not silently widen query windows or exceed the configured result/time bounds.
+6. Keep Phase 3 calculations independent of fixture/live provider selection.

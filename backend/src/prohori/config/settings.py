@@ -17,6 +17,17 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
     autonomy_level: AutonomyLevel = AutonomyLevel.L0_OBSERVE
     adapter_mode: str = "fixture"
+    metrics_provider: str = "live"
+    logs_provider: str = "live"
+    traces_provider: str = "live"
+    fixture_root: str = "/app/fixtures"
+    otlp_http_endpoint: str = "http://localhost:4318"
+    prometheus_url: str = "http://localhost:9090"
+    loki_url: str = "http://localhost:3100"
+    tempo_url: str = "http://localhost:3200"
+    telemetry_timeout_seconds: float = 3.0
+    telemetry_query_limit: int = 200
+    replay_poll_seconds: float = 1.0
     slo_target: float = 0.999
     error_budget_window_days: int = 30
     low_traffic_minimum_requests: int = 100

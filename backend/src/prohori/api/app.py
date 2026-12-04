@@ -1,8 +1,9 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 from prohori.adapters.persistence import Database, SqlServiceRepository
 from prohori.api.schemas import (
@@ -12,34 +13,55 @@ from prohori.api.schemas import (
     SLOResponse,
     SystemStatusResponse,
 )
+from prohori.api.telemetry import router as telemetry_router
+from prohori.bootstrap import build_container
 from prohori.config import Settings, get_settings
+
+API_REQUESTS = Counter("prohori_api_requests_total", "API requests", ["method", "path", "status"])
+API_LATENCY = Histogram("prohori_api_request_duration_seconds", "API request latency", ["path"])
 
 
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     resolved = settings or get_settings()
-    resolved_database = database or Database(resolved.database_url)
+    container = build_container(resolved, database)
+    resolved_database = container.database
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.database = resolved_database
+        app.state.telemetry = container.telemetry
+        app.state.replay = container.replay
         yield
         await resolved_database.close()
 
     app = FastAPI(
         title="PROHORI.AI API",
-        version="0.1.0",
-        description="Autonomous Incident Intelligence & Safe Remediation - Phase 1 foundation",
+        version="0.2.0",
+        description="Autonomous Incident Intelligence & Safe Remediation - telemetry foundation",
         lifespan=lifespan,
     )
     app.state.database = resolved_database
     app.state.settings = resolved
+    app.state.telemetry = container.telemetry
+    app.state.replay = container.replay
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "OPTIONS"],
+        allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def observe_requests(request: Request, call_next):
+        with API_LATENCY.labels(request.url.path).time():
+            response = await call_next(request)
+        API_REQUESTS.labels(request.method, request.url.path, response.status_code).inc()
+        return response
+
+    @app.get("/metrics", include_in_schema=False)
+    async def prometheus_metrics() -> Response:
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
@@ -112,17 +134,19 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             async with request.app.state.database.session() as session:
                 count = await SqlServiceRepository(session).count()
         return SystemStatusResponse(
-            phase=1,
+            phase=2,
             environment=request.app.state.settings.environment,
             service_count=count,
             components={
                 "api": "implemented",
                 "database": "ready" if database_ready else "unavailable",
-                "worker": "entry-point-only",
-                "telemetry": "not-yet-configured",
+                "worker": "replay-enabled",
+                "telemetry": "implemented",
                 "reasoning": "not-yet-configured",
                 "remediation": "not-yet-configured",
             },
         )
+
+    app.include_router(telemetry_router)
 
     return app

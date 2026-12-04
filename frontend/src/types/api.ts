@@ -24,3 +24,38 @@ export interface SloConfiguration {
     threshold: number;
   }>;
 }
+
+export interface TelemetryStatus {
+  providers: Record<"metrics" | "logs" | "traces", string>;
+  components: Record<string, { status: string; code?: number; error?: string }>;
+  query_limit: number;
+  fallback: string;
+}
+
+export interface TelemetryResult {
+  source: string;
+  query?: string;
+  provenance?: string;
+  retrieved_at?: string;
+  items: unknown[];
+  gaps: Array<{ source: string; reason: string; retryable: boolean }>;
+}
+
+export interface Scenario {
+  id: string;
+  title: string;
+  description: string;
+  provenance: string;
+  signals: string[];
+  limitations: string[];
+}
+
+export interface ReplaySession {
+  id: string;
+  scenario_id: string;
+  status: string;
+  checkpoint: number;
+  emitted_count: number;
+  created_at: string;
+  last_error: string | null;
+}

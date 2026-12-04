@@ -193,3 +193,19 @@ class IdempotencyRecordRow(Base):
     response: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReplaySessionRow(Base):
+    __tablename__ = "replay_sessions"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    scenario_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    manifest_checksum: Mapped[str] = mapped_column(String(128), nullable=False)
+    checkpoint: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    emitted_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)

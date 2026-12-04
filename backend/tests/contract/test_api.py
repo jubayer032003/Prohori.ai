@@ -30,13 +30,14 @@ def test_readiness_reports_required_dependency_failure() -> None:
     assert response.json()["detail"]["dependencies"] == {"database": "unavailable"}
 
 
-def test_system_status_does_not_fabricate_future_components() -> None:
+def test_system_status_reports_implemented_telemetry_without_fabricating_reasoning() -> None:
     with client() as api:
         response = api.get("/api/v1/system/status")
     assert response.status_code == 200
     body = response.json()
     assert body["service_count"] is None
-    assert body["components"]["telemetry"] == "not-yet-configured"
+    assert body["components"]["telemetry"] == "implemented"
+    assert body["components"]["reasoning"] == "not-yet-configured"
 
 
 def test_slo_endpoint_exposes_part_two_corrected_policy() -> None:

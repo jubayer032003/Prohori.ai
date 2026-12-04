@@ -21,6 +21,13 @@ services:
     env_file: .env
     environment:
       PROHORI_DATABASE_URL: postgresql+asyncpg://prohori:prohori@postgres:5432/prohori
+      PROHORI_OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+      PROHORI_PROMETHEUS_URL: http://prometheus:9090
+      PROHORI_LOKI_URL: http://loki:3100
+      PROHORI_TEMPO_URL: http://tempo:3200
+      PROHORI_FIXTURE_ROOT: /app/fixtures
+    volumes:
+      - ./fixtures:/app/fixtures:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -39,6 +46,13 @@ services:
     env_file: .env
     environment:
       PROHORI_DATABASE_URL: postgresql+asyncpg://prohori:prohori@postgres:5432/prohori
+      PROHORI_OTLP_HTTP_ENDPOINT: http://otel-collector:4318
+      PROHORI_PROMETHEUS_URL: http://prometheus:9090
+      PROHORI_LOKI_URL: http://loki:3100
+      PROHORI_TEMPO_URL: http://tempo:3200
+      PROHORI_FIXTURE_ROOT: /app/fixtures
+    volumes:
+      - ./fixtures:/app/fixtures:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,5 +66,58 @@ services:
     ports:
       - "5173:80"
 
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./infrastructure/otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    depends_on:
+      - loki
+      - tempo
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:13133:13133"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=24h
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prohori-prometheus:/prometheus
+    depends_on:
+      - otel-collector
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.8
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./infrastructure/loki/loki.yaml:/etc/loki/local-config.yaml:ro
+      - prohori-loki:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:3.1.1
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./infrastructure/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - prohori-tempo:/var/tempo
+    ports:
+      - "127.0.0.1:3200:3200"
+    restart: unless-stopped
+
 volumes:
   prohori-db:
+  prohori-prometheus:
+  prohori-loki:
+  prohori-tempo:

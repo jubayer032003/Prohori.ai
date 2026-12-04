@@ -17,8 +17,13 @@ async def run() -> None:
         with suppress(NotImplementedError):
             loop.add_signal_handler(name, stop.set)
     try:
-        logger.info("Worker initialized; Phase 1 does not dispatch pipeline work")
-        await stop.wait()
+        logger.info("Worker initialized; telemetry replay dispatcher active")
+        while not stop.is_set():
+            worked = await container.replay.work_once()
+            with suppress(TimeoutError):
+                await asyncio.wait_for(
+                    stop.wait(), timeout=0.1 if worked else container.settings.replay_poll_seconds
+                )
     finally:
         await container.database.close()
         logger.info("Worker stopped cleanly")

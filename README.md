@@ -2,7 +2,7 @@
 
 **Observe. Reason. Protect.**
 
-PROHORI.AI is the engineering foundation for an autonomous, evidence-driven incident intelligence and safe remediation platform over the fictional Kolapata Pay service mesh. Phase 1 is deliberately production-inspired but not production-ready: it establishes executable boundaries, durable schema, lifecycle safety and a real-data-only console without pretending that telemetry, AI or remediation already works.
+PROHORI.AI is the engineering foundation for an autonomous, evidence-driven incident intelligence and safe remediation platform over the fictional Kolapata Pay service mesh. Phase 2 adds a verified real telemetry path without pretending that later SLI, attribution, AI or remediation behavior works.
 
 ## What exists
 
@@ -11,6 +11,8 @@ PROHORI.AI is the engineering foundation for an autonomous, evidence-driven inci
 - PostgreSQL/Alembic foundation with event stream, CQRS projection, transactional outbox and idempotency records.
 - Repeatable seed for eight documented services.
 - React/Vite/strict TypeScript/Tailwind overview using live API data.
+- Real Collector, Prometheus, Loki and Tempo with OTLP replay and bounded live queries.
+- Validated fixture provenance, durable checkpoints, exact correlation and explicit evidence gaps.
 - Architecture, unit, contract and opt-in PostgreSQL integration tests.
 
 See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status.
@@ -24,10 +26,10 @@ cp .env.example .env
 docker compose up -d postgres
 docker compose run --rm backend alembic upgrade head
 docker compose run --rm backend python -m prohori.adapters.persistence.seed
-docker compose up --build backend worker frontend
+docker compose up --build -d
 ```
 
-Open the console at <http://localhost:5173>, API docs at <http://localhost:8000/docs>, health at <http://localhost:8000/health>, and readiness at <http://localhost:8000/ready>.
+Open the console at <http://localhost:5173>, API docs at <http://localhost:8000/docs>, health at <http://localhost:8000/health>, and telemetry status at <http://localhost:8000/api/v1/telemetry/status>.
 
 Verify the running stack:
 
@@ -36,6 +38,7 @@ docker compose ps
 curl http://localhost:8000/ready
 curl http://localhost:8000/api/v1/services
 curl http://localhost:5173/api/v1/system/status
+curl http://localhost:8000/api/v1/telemetry/status
 ```
 
 Shutdown:
@@ -97,6 +100,9 @@ set TEST_DATABASE_URL=postgresql+asyncpg://prohori:prohori@localhost:5432/prohor
 pytest -m integration
 ```
 
+For the real three-signal test, set `TELEMETRY_INTEGRATION=1` and keep Compose running. Queue a
+replay with `python -m prohori.worker.replay_cli scenario-a` or use the console replay control.
+
 Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations reached head, the seed remained at exactly eight services after two executions, all 31 backend tests passed with PostgreSQL enabled, and the frontend reverse proxy returned live database-backed API responses.
 
 ## Architectural boundaries
@@ -105,4 +111,7 @@ Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations re
 
 ## Current limitations
 
-No fixture pack was present in the initial repository. Live OTel collection, SLO evaluation, evidence correlation, attribution, AI agent behavior, remediation, verification, multi-instance load balancing and scenarios A-R are not implemented in Phase 1. The worker truthfully idles after initialization. `/ready` fails when PostgreSQL is unavailable; `/health` remains a process-liveness check.
+No official fixture pack was present. The bundled Scenario A data is explicitly
+specification-derived. SLO evaluation, broad scenario acceptance, attribution, AI behavior,
+remediation, verification and multi-instance load balancing remain later work. `/ready` fails when
+PostgreSQL is unavailable; `/health` remains process liveness.

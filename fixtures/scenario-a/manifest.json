@@ -1,0 +1,13 @@
+{
+  "id": "scenario-a",
+  "title": "Edge pending-request overflow",
+  "description": "Specification-derived vertical slice for the corrected Scenario A semantics.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II errata",
+  "dataset": "dataset.json",
+  "sha256": "875a9bd645783179c7a7295e093919fcc0544c92b4d03f6a85158abdc8bb2508",
+  "schema_version": 1,
+  "signals": ["metrics", "logs", "traces", "requests", "changes"],
+  "expected": {"status_code": 503, "mechanism": "pending_request_overflow", "outcome": "mesh_rejected"},
+  "limitations": ["This is not an official downloadable fixture", "A five-minute replay cannot prove a one-hour window"]
+}
