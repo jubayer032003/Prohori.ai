@@ -1,0 +1,21 @@
+{
+  "id": "scenario-k-non-git",
+  "title": "Scenario K \u2014 Change Outside Git",
+  "description": "Feature flag flip and ConfigMap patch occur outside infra/mesh Git; platform searches all 4 change sources and attributes FeatureFlag.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a721 K",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "30ecc7eeae1daae84d4c9c22e600b1d55cc544bb07d6ec7e26cf028f988209bc",
+  "record_count": 369
+}

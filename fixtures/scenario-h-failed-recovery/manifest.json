@@ -1,0 +1,22 @@
+{
+  "id": "scenario-h-failed-recovery",
+  "title": "Scenario H \u2014 Failed Recovery",
+  "description": "Remediation restores pool configuration, but prior revision remains unhealthy; 300s verification detects persistent failures and escalates.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part I \u00a713 H",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "reserve_recovery_window_minutes": 6,
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "9f6a0c6e9606ab1aaf2906066ad037c0759e0650859e238b0151cd3250e9c766",
+  "record_count": 370
+}

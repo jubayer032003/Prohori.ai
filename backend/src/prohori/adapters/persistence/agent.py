@@ -53,6 +53,7 @@ def public(row: AgentSessionRow) -> dict:
                 "provider",
                 "model",
                 "next_run_at",
+                "reasoning_mode",
             )
         },
     }
@@ -124,7 +125,9 @@ class SqlAgentStore:
             )
             return control_view(row)
 
-    async def enqueue(self, report, actor, limits, now) -> dict:
+    async def enqueue(
+        self, report, actor, limits, now, *, reasoning_mode: str | None = None
+    ) -> dict:
         async with self.database.session() as session, session.begin():
             control = await session.get(AgentControlRow, _CONTROL, with_for_update=True)
             if control.data["stopped"]:
@@ -167,6 +170,7 @@ class SqlAgentStore:
                     "provider": None,
                     "model": None,
                     "next_run_at": None,
+                    "reasoning_mode": reasoning_mode,
                     **({"trace_parent": trace_parent()} if trace_parent() else {}),
                 },
             )

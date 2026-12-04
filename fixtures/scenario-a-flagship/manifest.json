@@ -1,0 +1,22 @@
+{
+  "id": "scenario-a-flagship",
+  "title": "Scenario A \u2014 Connection Pool Overflow",
+  "description": "DestinationRule/ledger-service pool reduced from 200/100 to 20/10, causing 14.3% 503/UO failures at payments-api.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part I \u00a713 A & Part II \u00a717",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "reserve_recovery_window_minutes": 6,
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "7910b61fd60c2290353c3efc51ed69a8809bd3b0f1c47b3e3b2e056dc50e8755",
+  "record_count": 370
+}

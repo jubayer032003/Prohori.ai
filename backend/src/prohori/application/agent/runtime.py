@@ -47,7 +47,13 @@ logger = logging.getLogger(__name__)
 
 class AgentStore(Protocol):
     async def enqueue(
-        self, report: dict, actor: str, limits: AgentLimits, now: datetime
+        self,
+        report: dict,
+        actor: str,
+        limits: AgentLimits,
+        now: datetime,
+        *,
+        reasoning_mode: str | None = None,
     ) -> dict: ...
     async def get(self, identity: str) -> dict | None: ...
     async def list_sessions(self, limit: int, offset: int) -> list[dict]: ...
@@ -231,6 +237,7 @@ class AgentRuntime:
         autonomy: AutonomyLevel,
         automatic: tuple[str, ...],
         rate_limits: ProviderRateLimits | None = None,
+        reasoning_providers: dict[str, Reasoning] | None = None,
     ) -> None:
         self.store = store
         self.investigations = investigations
@@ -242,8 +249,16 @@ class AgentRuntime:
         self.autonomy = autonomy
         self.automatic = automatic
         self.rate_limits = rate_limits or ProviderRateLimits()
+        self.reasoning_providers = reasoning_providers or {}
 
-    async def start(self, incident: str, actor: str, dry_run: bool = False) -> dict:
+    async def start(
+        self,
+        incident: str,
+        actor: str,
+        dry_run: bool = False,
+        *,
+        reasoning_mode: str | None = None,
+    ) -> dict:
         controls = await self.store.controls(self.autonomy)
         if controls["stopped"]:
             raise ToolRefusal("kill_switch_active")
@@ -254,7 +269,9 @@ class AgentRuntime:
                 "status": "dry_run",
                 "investigation_id": report.get("id"),
             }
-        return await self.store.enqueue(report, actor, self.limits, self.clock.now())
+        return await self.store.enqueue(
+            report, actor, self.limits, self.clock.now(), reasoning_mode=reasoning_mode
+        )
 
     async def providers(self) -> dict:
         primary = dict(self.reasoning.readiness())
@@ -346,7 +363,18 @@ class AgentRuntime:
         request_bytes = len(serialized) + _INSTRUCTIONS_OVERHEAD_CHARS
         request_chars = len(serialized.decode("utf-8")) + _INSTRUCTIONS_OVERHEAD_CHARS
         est_input_tokens = context.estimated_input_tokens or estimate_tokens(request_chars)
-        provider = self.fallback if job.get("using_fallback") else self.reasoning
+        requested_mode = job.get("reasoning_mode")
+        if job.get("using_fallback"):
+            provider = self.fallback
+        elif requested_mode and requested_mode in self.reasoning_providers:
+            provider = self.reasoning_providers[requested_mode]
+        else:
+            provider = self.reasoning
+        allow_fallback = bool(
+            self.fallback
+            and not job.get("using_fallback")
+            and not (requested_mode and requested_mode.startswith("fault:"))
+        )
         if provider is None:
             await self.store.finish(
                 job, {"reason": "fallback_disabled"}, AgentState.DEGRADED, self.clock.now()
@@ -416,7 +444,7 @@ class AgentRuntime:
                         next_run_at=self.clock.now() + timedelta(seconds=wait_seconds),
                     )
                     return AgentState.RUNNING
-                fallback_flag = bool(self.fallback and not job.get("using_fallback"))
+                fallback_flag = allow_fallback
                 await self.store.finish(
                     job,
                     {
@@ -532,13 +560,11 @@ class AgentRuntime:
             else:
                 event.update(
                     reason="rate_limited",
-                    fallback=bool(self.fallback and not job.get("using_fallback")),
+                    fallback=allow_fallback,
                 )
                 outcome = AgentState.RUNNING if event["fallback"] else AgentState.DEGRADED
         elif reply.status in _DEGRADED:
-            event.update(
-                reason=reply.status, fallback=bool(self.fallback and not job.get("using_fallback"))
-            )
+            event.update(reason=reply.status, fallback=allow_fallback)
             outcome = AgentState.RUNNING if event["fallback"] else AgentState.DEGRADED
         elif reply.call is None or reply.status != "available":
             event.update(reason="invalid_model_response", rejected=True)

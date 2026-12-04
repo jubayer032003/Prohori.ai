@@ -1,0 +1,21 @@
+{
+  "id": "scenario-f-emergency",
+  "title": "Scenario F \u2014 Protected Human Emergency Change",
+  "description": "Human principal committed EMERGENCY-42 22 minutes earlier; deterministic safety guard blocks auto-remediation.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part I \u00a713 F",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "44b16aeee6d00fade3fe4180aace90d0e2b44a2dcd667642a6b10355de3ecc59",
+  "record_count": 370
+}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { Panel } from "../components/ui/Panel";
+import { useOperatorAuth } from "../context/operatorAuthContext";
 import type { Candidate, Change, Investigation as InvestigationResult } from "../types/investigation";
 
 const control = "rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200";
@@ -34,7 +35,8 @@ function CandidateCard({ candidate, selectEvidence }: { candidate: Candidate; se
 }
 
 function ReviewForm({ data, refresh }: { data: InvestigationResult; refresh: () => void }) {
-  const [token, setToken] = useState("");
+  const { token: sessionToken } = useOperatorAuth();
+  const [token, setToken] = useState(sessionToken);
   const [rationale, setRationale] = useState("");
   const [action, setAction] = useState("request_evidence");
   const [candidate, setCandidate] = useState("");

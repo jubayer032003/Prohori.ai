@@ -1,0 +1,18 @@
+{
+  "id": "scenario-c-shedding",
+  "title": "Scenario C \u2014 Intentional Load Shedding",
+  "description": "Mesh local rate limiter rejects 30% of requests with 429/RL; upstream is healthy so eligible SLI stays 100%.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part I \u00a713 C & Part II Errata #9",
+  "signals": [
+    "requests",
+    "coverage"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "b2ca90c532f0c0066cea412d2daca961be38a1e1fcde5ac2c64e1df76dc5e157",
+  "record_count": 360
+}

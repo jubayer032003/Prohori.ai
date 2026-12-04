@@ -1,3 +1,7 @@
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
+
+import pytest
 from fastapi.testclient import TestClient
 
 from prohori.api.app import create_app
@@ -30,14 +34,56 @@ def test_readiness_reports_required_dependency_failure() -> None:
     assert response.json()["detail"]["dependencies"] == {"database": "unavailable"}
 
 
-def test_system_status_reports_implemented_telemetry_without_fabricating_reasoning() -> None:
+def test_system_status_keeps_provider_health_unknown_when_database_is_unavailable() -> None:
     with client() as api:
         response = api.get("/api/v1/system/status")
     assert response.status_code == 200
     body = response.json()
     assert body["service_count"] is None
     assert body["components"]["telemetry"] == "implemented"
-    assert body["components"]["reasoning"] == "not-yet-configured"
+    assert body["components"]["reasoning"] == "unknown"
+    assert body["components"]["remediation"] == "disabled"
+
+
+@pytest.mark.parametrize(
+    ("observation", "simulator_enabled", "reasoning", "remediation"),
+    [
+        ({"status": "available"}, False, "operational", "disabled"),
+        (None, True, "configured", "enabled"),
+        ({"status": "timeout"}, False, "unavailable", "disabled"),
+    ],
+)
+def test_system_status_reads_provider_health_and_remediation_availability(
+    monkeypatch, observation, simulator_enabled, reasoning, remediation
+) -> None:
+    class AvailableDatabase(UnavailableDatabase):
+        async def ready(self) -> bool:
+            return True
+
+        @asynccontextmanager
+        async def session(self):
+            yield None
+
+    settings = Settings(
+        _env_file=None,
+        environment="development",
+        reasoning_provider="groq",
+        groq_api_key="test-key",
+        remediation_simulator_enabled=simulator_enabled,
+    )
+    app = create_app(settings, AvailableDatabase())
+    monkeypatch.setattr("prohori.api.app.SqlServiceRepository.count", AsyncMock(return_value=8))
+    store = app.state.agent.store
+    monkeypatch.setattr(store, "provider_observation", AsyncMock(return_value=observation))
+    monkeypatch.setattr(store, "rate_limit_state", AsyncMock(return_value=None))
+
+    with TestClient(app) as api:
+        response = api.get("/api/v1/system/status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["service_count"] == 8
+    assert body["components"]["reasoning"] == reasoning
+    assert body["components"]["remediation"] == remediation
 
 
 def test_slo_endpoint_exposes_part_two_corrected_policy() -> None:

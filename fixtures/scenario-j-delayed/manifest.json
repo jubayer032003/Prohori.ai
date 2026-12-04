@@ -1,0 +1,21 @@
+{
+  "id": "scenario-j-delayed",
+  "title": "Scenario J \u2014 Delayed Failure",
+  "description": "Pool limit reduced 3 hours earlier binds only at peak while an innocent commit landed 5 minutes ago; mechanism beats recency.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a721 J",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "243475f85818d23bc92ed6ae536175f504d9f5091bcc6180148e1246add00680",
+  "record_count": 370
+}

@@ -1,0 +1,27 @@
+# Demonstration profile overlay layered after compose.yaml and infrastructure/compose.ha.yaml.
+# Keeps default compose.yaml safe (simulator disabled by default) while enabling
+# isolated simulated remediation and Scenario Lab demonstration in development.
+services:
+  backend:
+    environment:
+      PROHORI_DEMO_PROFILE: "true"
+      PROHORI_SAFETY_ENABLE_SIMULATED_STATE: "true"
+      PROHORI_REMEDIATION_SIMULATOR_ENABLED: "true"
+      PROHORI_TRACE_ACCEPTANCE: "true"
+      PROHORI_INVESTIGATION_DEMO_TOKEN: ${PROHORI_DEMO_OPERATOR_TOKEN:?Set PROHORI_DEMO_OPERATOR_TOKEN via scripts/start-demo.ps1}
+  backend-b:
+    environment:
+      PROHORI_DEMO_PROFILE: "true"
+      PROHORI_SAFETY_ENABLE_SIMULATED_STATE: "true"
+      PROHORI_REMEDIATION_SIMULATOR_ENABLED: "true"
+      PROHORI_TRACE_ACCEPTANCE: "true"
+      PROHORI_INVESTIGATION_DEMO_TOKEN: ${PROHORI_DEMO_OPERATOR_TOKEN:?Set PROHORI_DEMO_OPERATOR_TOKEN via scripts/start-demo.ps1}
+  worker:
+    environment:
+      PROHORI_DEMO_PROFILE: "true"
+      PROHORI_SAFETY_ENABLE_SIMULATED_STATE: "true"
+      PROHORI_REMEDIATION_SIMULATOR_ENABLED: "true"
+      PROHORI_TRACE_ACCEPTANCE: "true"
+  migrate:
+    environment:
+      PROHORI_DEMO_PROFILE: "true"

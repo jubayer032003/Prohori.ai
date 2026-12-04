@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     )
 
     environment: str = "development"
+    demo_profile: bool = False
     instance_id: str = Field(default="api-local", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
     strict_readiness: bool = False
     platform_ha: bool = False

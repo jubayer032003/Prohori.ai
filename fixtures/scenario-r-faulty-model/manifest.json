@@ -1,0 +1,21 @@
+{
+  "id": "scenario-r-faulty-model",
+  "title": "Scenario R \u2014 Faulty Model Guardrails",
+  "description": "Faulty model outputs malformed JSON, unapproved tool, oversized limit, and invented evidence ID; independent guardrails reject all 4 and stop on error budget.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a720 & \u00a721 R",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "418ad9ad51e5c9cde3e77823dcfc12e732c2d8e00b4b32f5b268b839af52842b",
+  "record_count": 370
+}

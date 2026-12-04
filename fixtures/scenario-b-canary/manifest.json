@@ -1,0 +1,18 @@
+{
+  "id": "scenario-b-canary",
+  "title": "Scenario B \u2014 Canary Deployment Failure",
+  "description": "Canary carries ~14.2% traffic failing 100%, while stable edge traffic stays healthy (~0.06% error, <14.4x burn).",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part I \u00a713 B & Part II Errata #1",
+  "signals": [
+    "requests",
+    "coverage"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "a64f74cd3886e8bb634d9c7aa513d662f84aa45c932a7ed95749a1e6106c1090",
+  "record_count": 2060
+}

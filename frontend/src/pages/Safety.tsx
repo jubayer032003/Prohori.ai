@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { Panel } from "../components/ui/Panel";
+import { useOperatorAuth } from "../context/operatorAuthContext";
 
 const field = "rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm";
 const button = "rounded border border-emerald-700 px-3 py-2 text-sm text-emerald-200 disabled:opacity-40";
@@ -9,8 +10,11 @@ const label = (value: string) => value.replaceAll("_", " ");
 const local = (value: string) => new Date(value).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + " BST";
 
 export function Safety() {
+  const { token: sessionToken } = useOperatorAuth();
   const [incident, setIncident] = useState("");
-  const [token, setToken] = useState("");
+  const [localToken, setLocalToken] = useState("");
+  const token = localToken || sessionToken;
+  const setToken = setLocalToken;
   const [identity, setIdentity] = useState("");
   const [rationale, setRationale] = useState("");
   const records = useQuery({ queryKey: ["safety-evaluations"], queryFn: api.safetyEvaluations, refetchInterval: 5000 });
@@ -45,7 +49,7 @@ export function Safety() {
           <div className="flex flex-wrap gap-2">{(["approve", "reject", "revoke"] as const).map((action) => <button key={action} className={button} disabled={!token || rationale.trim().length < 8 || work.isPending || (action === "revoke" ? !["pending", "approved"].includes(item.approval!.status) : item.approval!.status !== "pending")} onClick={() => work.mutate(action)}>{label(action)}</button>)}</div>
         </div>}
         <button className={button} disabled={!token || work.isPending} onClick={() => work.mutate("evaluate")}>Revalidate current state</button>
-        {item.decision.authorization && <p>Authorization expires {local(item.decision.authorization.expires_at)}. Execution is unavailable in Phase 6.</p>}
+        {item.decision.authorization && <p>Authorization expires {local(item.decision.authorization.expires_at)}. Ready to execute in <a className="text-emerald-300 underline" href="#remediation">Remediation</a>.</p>}
         {!!history.data?.history.length && <div><h3 className="font-medium text-white">Audit history</h3><ol className="mt-2 space-y-1">{history.data.history.map((event) => <li key={event.version}>{local(event.at)} · {label(event.type)} · {label(event.status)}</li>)}</ol></div>}
       </div>}
     </div>

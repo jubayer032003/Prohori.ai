@@ -1,0 +1,22 @@
+{
+  "id": "scenario-m-metastable",
+  "title": "Scenario M \u2014 Metastable Retry Storm",
+  "description": "Pool configuration restoration succeeds, but ongoing client retries sustain overload; verification blocks closure and names retry_amplification.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a721 M",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "reserve_recovery_window_minutes": 6,
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "7053f07e4b1139c24fc39a85c9ab56a78bddc6044aca3e2d9d2fb0b3025ee47d",
+  "record_count": 370
+}

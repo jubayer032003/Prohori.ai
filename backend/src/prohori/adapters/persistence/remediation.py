@@ -85,7 +85,9 @@ class SqlRemediationSaga:
             row.data["authorization"]["incident_id"],
         )
 
-    async def enqueue(self, proposal_id, actor, dry_run, key=None):
+    async def enqueue(
+        self, proposal_id, actor, dry_run, key=None, *, accelerated_replay: bool = False
+    ):
         with trace_span(
             "pipeline.remediate.plan",
             attributes={
@@ -94,7 +96,9 @@ class SqlRemediationSaga:
             },
         ) as span:
             try:
-                result = await self._enqueue(proposal_id, actor, dry_run, key)
+                result = await self._enqueue(
+                    proposal_id, actor, dry_run, key, accelerated_replay=accelerated_replay
+                )
             except (ToolRefusal, LookupError):
                 span.finish("refused")
                 raise
@@ -110,14 +114,17 @@ class SqlRemediationSaga:
             )
             return result
 
-    async def _enqueue(self, proposal_id, actor, dry_run, key):
+    async def _enqueue(self, proposal_id, actor, dry_run, key, *, accelerated_replay: bool = False):
         async with self.database.session() as session, session.begin():
             await session.get(AgentControlRow, "global", with_for_update=True)
             request_key = fingerprint(("remediation.execute", actor, key)) if key else None
-            signature = fingerprint((proposal_id, dry_run))
+            signature = fingerprint((proposal_id, dry_run, accelerated_replay))
             prior = await session.get(IdempotencyRecordRow, request_key) if request_key else None
             if prior and prior.request_hash != signature:
-                raise ToolRefusal("idempotency_key_reused")
+                # Backward-compatible signature check when accelerated_replay was False
+                legacy_sig = fingerprint((proposal_id, dry_run))
+                if accelerated_replay or prior.request_hash != legacy_sig:
+                    raise ToolRefusal("idempotency_key_reused")
 
             existing = await session.scalar(
                 select(RemediationSagaRow).where(RemediationSagaRow.proposal_id == proposal_id)
@@ -134,6 +141,8 @@ class SqlRemediationSaga:
                 InvestigationRow, proposal.data["proposal"]["investigation_id"]
             )
             baseline = investigation.data["context"]["evaluation"]
+            if accelerated_replay and not baseline.get("replay"):
+                raise ToolRefusal("accelerated_replay_requires_replay_session")
             target_id = fingerprint(action.target)
             target = await session.get(SimulatedTargetRow, target_id)
             desired = restore_fields(target.data["applied"], action)
@@ -151,6 +160,10 @@ class SqlRemediationSaga:
                         key: baseline[key]
                         for key in ("service", "route", "replay", "policy_version")
                     },
+                    "verification_clock": (
+                        "accelerated_development_replay" if accelerated_replay else "wall_clock"
+                    ),
+                    "fault_window_end": baseline["window"]["end"],
                     "provenance": "postgres-simulated",
                     "pull_request": {
                         "kind": "simulated_review",
@@ -462,7 +475,11 @@ class SqlRemediationSaga:
                     "owner_saga": None,
                     "changed_at": now.isoformat(),
                 }
-                row.status, row.due_at = "verifying", now + timedelta(seconds=self.hold_seconds)
+                accelerated = row.data.get("verification_clock") == "accelerated_development_replay"
+                row.status, row.due_at = (
+                    "verifying",
+                    now + timedelta(seconds=2 if accelerated else self.hold_seconds),
+                )
                 row.data = row.data | {
                     "sync": "applied",
                     "applied_at": now.isoformat(),
@@ -558,21 +575,51 @@ class SqlRemediationSaga:
             )
         )
 
+    async def record_replay_recovery(
+        self, identity: str, replay_start: datetime, replay_end: datetime
+    ) -> None:
+        async with self.database.session() as session, session.begin():
+            row = await session.get(RemediationSagaRow, identity, with_for_update=True)
+            if row is None or row.status != "verifying":
+                return
+            now = self.clock.now()
+            row.data = row.data | {
+                "replay_recovery_start": replay_start.isoformat(),
+                "replay_recovery_end": replay_end.isoformat(),
+            }
+            row.due_at = now
+
     async def _verify(self, session, row, now):
         target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
         applied = datetime.fromisoformat(row.data["applied_at"])
+        accelerated = row.data.get("verification_clock") == "accelerated_development_replay"
         # A whole closed window must begin after the persisted applied revision.
         minutes = (self.hold_seconds + 59) // 60
         with trace_span(
             "verify.hold", attributes={"prohori.hold_seconds": self.hold_seconds}
         ) as hold:
-            end = now - self.observation_lag
-            if self.observation_lag:
-                end = end.replace(second=0, microsecond=0)
-            if end < applied + timedelta(minutes=minutes):
-                hold.finish("waiting")
-                row.due_at = now + timedelta(seconds=15)
-                return
+            if accelerated:
+                raw_start = row.data.get("replay_recovery_start")
+                raw_end = row.data.get("replay_recovery_end")
+                if not raw_start or not raw_end:
+                    hold.finish("waiting")
+                    row.due_at = now + timedelta(seconds=2)
+                    return
+                replay_start = datetime.fromisoformat(raw_start)
+                replay_end = datetime.fromisoformat(raw_end)
+                if (replay_end - replay_start).total_seconds() < self.hold_seconds:
+                    hold.finish("waiting")
+                    row.due_at = now + timedelta(seconds=2)
+                    return
+                end = replay_end
+            else:
+                end = now - self.observation_lag
+                if self.observation_lag:
+                    end = end.replace(second=0, microsecond=0)
+                if end < applied + timedelta(minutes=minutes):
+                    hold.finish("waiting")
+                    row.due_at = now + timedelta(seconds=15)
+                    return
             with trace_span("verify.cause_removal") as cause:
                 cause_removed = self._cause_applied(target, row)
                 cause.set(**{"prohori.cause_removed": cause_removed})
@@ -615,12 +662,23 @@ class SqlRemediationSaga:
                 "hold_seconds": self.hold_seconds,
                 "policy_version": evaluation.get("policy_version"),
                 "budget": evaluation.get("budget"),
+                "clock_mode": ("accelerated_development_replay" if accelerated else "wall_clock"),
+                **(
+                    {
+                        "replay_window_start": row.data.get("replay_recovery_start"),
+                        "replay_window_end": row.data.get("replay_recovery_end"),
+                    }
+                    if accelerated
+                    else {}
+                ),
             }
         }
         if decision.status == "verified_recovery":
             row.status = "verified"
-        elif decision.status == "cause_not_removed" or now >= applied + timedelta(
-            minutes=minutes + 10
+        elif (
+            decision.status == "cause_not_removed"
+            or (accelerated and decision.status == "cause_removed_symptoms_persist")
+            or now >= applied + timedelta(minutes=minutes + 10)
         ):
             row.status = "needs_review"
             await self._incident(session, row, (IncidentStatus.ESCALATED,), now)

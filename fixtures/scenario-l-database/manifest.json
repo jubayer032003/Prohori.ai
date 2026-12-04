@@ -1,0 +1,21 @@
+{
+  "id": "scenario-l-database",
+  "title": "Scenario L \u2014 Database Dependency Failure",
+  "description": "ledger-service database pool saturates with genuine 503s at both reporters; mesh config exonerated and DB dependency named.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a721 L",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "e3780d0f4be4d4172ad495a19189b2ee3b27bf297d6183f3b909f21681d4333f",
+  "record_count": 371
+}

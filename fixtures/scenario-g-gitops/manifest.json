@@ -1,0 +1,21 @@
+{
+  "id": "scenario-g-gitops",
+  "title": "Scenario G \u2014 GitOps Controller Conflict",
+  "description": "Self-healing GitOps controller owns target with active drift; out-of-band mutation blocked to avoid reconciliation flap.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part I \u00a713 G",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "3879ef1b7049e92040623111a301ff02c447df77c647c708531eb96ec5a9a337",
+  "record_count": 370
+}

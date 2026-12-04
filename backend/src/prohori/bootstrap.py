@@ -4,12 +4,16 @@ from pathlib import Path
 
 from prohori.adapters.persistence import Database
 from prohori.adapters.persistence.agent import SqlAgentStore
+from prohori.adapters.persistence.alert_grouping import recent_alert_groups
 from prohori.adapters.persistence.investigation import SqlInvestigationStore
 from prohori.adapters.persistence.investigation_evidence import SqlInvestigationEvidence
+from prohori.adapters.persistence.learning import SqlLearningStore
 from prohori.adapters.persistence.monitoring import LocalInbox, SqlMonitoringStore
+from prohori.adapters.persistence.platform import PlatformStore
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
 from prohori.adapters.persistence.remediation import SqlRemediationSaga
 from prohori.adapters.persistence.safety import LocalTargetState, SqlSafetyAuthority
+from prohori.adapters.persistence.scenarios import SqlScenarioStore
 from prohori.adapters.persistence.simulated_targets import SqlSimulatedTargets
 from prohori.adapters.reasoning.providers import (
     FaultReasoning,
@@ -33,6 +37,7 @@ from prohori.application.monitoring import Monitor
 from prohori.application.reliability import ReliabilityService
 from prohori.application.reliability_observe import ObserveReliability
 from prohori.application.replay import ReplayService
+from prohori.application.scenarios import ScenarioLabService
 from prohori.config import Settings, get_settings
 from prohori.domain.ports.contracts import IncidentCommand
 
@@ -54,6 +59,8 @@ class Container:
     incident_command: IncidentCommand
     investigations: InvestigateIncident
     agent: AgentRuntime
+    learning: SqlLearningStore
+    scenario_lab: ScenarioLabService
 
 
 class SystemClock:
@@ -75,8 +82,9 @@ def build_container(
     investigation_evidence = SqlInvestigationEvidence(
         resolved_database, telemetry, Path(resolved.fixture_root) / "changes"
     )
+    learning = SqlLearningStore(resolved_database)
     investigations = InvestigateIncident(
-        SqlInvestigationStore(resolved_database),
+        SqlInvestigationStore(resolved_database, learning=learning),
         reliability_store,
         incident_command,
         CorrelateInvestigation(investigation_evidence, clock),
@@ -90,6 +98,7 @@ def build_container(
             resolved.investigation_candidates,
         ),
         resolved.investigation_auto_start,
+        learning=learning,
     )
     monitoring = Monitor(
         SqlMonitoringStore(resolved_database),
@@ -104,10 +113,22 @@ def build_container(
     )
     rules = RulesReasoning()
     reasoning = rules
-    if resolved.reasoning_provider == "groq":
-        reasoning = GroqReasoning(
+    reasoning_providers: dict[str, object] = {"deterministic": rules}
+    groq_adapter = (
+        GroqReasoning(
             resolved.llm_model or "openai/gpt-oss-120b",
             resolved.groq_api_key.get_secret_value() if resolved.groq_api_key else "",
+            resolved.runtime_limits.model_seconds,
+            base_url=resolved.llm_base_url or None,
+            reasoning_effort=resolved.llm_reasoning_effort,
+        )
+        if resolved.groq_api_key
+        else None
+    )
+    if resolved.reasoning_provider == "groq":
+        reasoning = groq_adapter or GroqReasoning(
+            resolved.llm_model or "openai/gpt-oss-120b",
+            "",
             resolved.runtime_limits.model_seconds,
             base_url=resolved.llm_base_url or None,
             reasoning_effort=resolved.llm_reasoning_effort,
@@ -126,6 +147,14 @@ def build_container(
             Path(resolved.fixture_root) / "agentic" / "llm-faults.json",
             resolved.reasoning_fault_profile,
         )
+    if groq_adapter is not None:
+        reasoning_providers["live_ai"] = groq_adapter
+    elif resolved.reasoning_provider == "openai":
+        reasoning_providers["live_ai"] = reasoning
+    if resolved.environment == "development":
+        fault_manifest = Path(resolved.fixture_root) / "agentic" / "llm-faults.json"
+        for profile in ("mixed", "loop", "prompt-injection"):
+            reasoning_providers[f"fault:{profile}"] = FaultReasoning(fault_manifest, profile)
     agent = AgentRuntime(
         SqlAgentStore(resolved_database),
         investigations,
@@ -142,6 +171,7 @@ def build_container(
             tpm=resolved.groq_tpm,
             tpd=resolved.groq_tpd,
         ),
+        reasoning_providers=reasoning_providers,  # type: ignore[arg-type]
     )
     fallback = LocalTargetState(
         Path(resolved.fixture_root) / "changes" / "safety-state.json"
@@ -174,13 +204,29 @@ def build_container(
         if simulator
         else None
     )
+    replay_service = ReplayService(resolved_database, resolved)
+    scenario_lab = ScenarioLabService(
+        database=resolved_database,
+        settings=resolved,
+        store=SqlScenarioStore(resolved_database),
+        platform_store=PlatformStore(resolved_database),
+        replay=replay_service,
+        reliability=reliability,
+        investigations=investigations,
+        agent=agent,
+        safety=safety,
+        remediation=remediation,
+        learning=learning,
+        alert_groups_fn=recent_alert_groups,
+        clock=clock,
+    )
     return Container(
         safety=safety,
         remediation=remediation,
         settings=resolved,
         database=resolved_database,
         telemetry=telemetry,
-        replay=ReplayService(resolved_database, resolved),
+        replay=replay_service,
         metrics_query=metrics_query,
         log_query=log_query,
         trace_query=trace_query,
@@ -190,4 +236,6 @@ def build_container(
         incident_command=incident_command,
         investigations=investigations,
         agent=agent,
+        learning=learning,
+        scenario_lab=scenario_lab,
     )

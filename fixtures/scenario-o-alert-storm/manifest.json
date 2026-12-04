@@ -1,0 +1,21 @@
+{
+  "id": "scenario-o-alert-storm",
+  "title": "Scenario O \u2014 Alert Storm",
+  "description": "Multiple services alert simultaneously; shared ledger-service cause groups gateway-edge + payments-api while fx-rates-service stays separate.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a721 O",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "8f423f2dbc6feaf8a8987bc396364847e43b631a0bc79fe211ea3b87a5623f7a",
+  "record_count": 1107
+}

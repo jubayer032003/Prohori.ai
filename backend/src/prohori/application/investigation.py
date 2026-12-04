@@ -19,6 +19,7 @@ from prohori.domain.attribution.investigation import (
     rank,
 )
 from prohori.domain.exceptions import ValidationError
+from prohori.domain.learning import match_prior_corrections
 from prohori.domain.ports.contracts import ChangeEvent, Clock, IncidentCommand
 
 CHANGE_SOURCES = ("git", "gitops", "kubernetes_audit", "feature_flag")
@@ -202,6 +203,7 @@ class InvestigateIncident:
         clock: Clock,
         budget: InvestigationBudget,
         auto_start: bool,
+        learning=None,
     ) -> None:
         self.store = store
         self.reliability = reliability
@@ -211,6 +213,7 @@ class InvestigateIncident:
         self.clock = clock
         self.budget = budget
         self.auto_start = auto_start
+        self.learning = learning
 
     async def start(self, incident_id: str, dry_run: bool = False) -> dict:
         existing = await self.store.for_incident(incident_id)
@@ -345,6 +348,20 @@ class InvestigateIncident:
                 }
             )
             span.finish("proposed" if decision.proposal else "abstained", reason=decision.reason)
+        learning_payload: dict = {"advisories": [], "retrieved_count": 0, "policy": "advisory_only"}
+        if self.learning is not None:
+            with trace_span(
+                "pipeline.learn", attributes=identifiers | {"prohori.stage": "learn"}
+            ) as learn_span:
+                prior = await self.learning.list_for_services(context.services)
+                advisories = match_prior_corrections(context.services, decision.candidates, prior)
+                learning_payload = {
+                    "advisories": [asdict(item) for item in advisories],
+                    "retrieved_count": len(advisories),
+                    "policy": "advisory_only",
+                }
+                learn_span.set(**{"prohori.advisory_count": len(advisories)})
+                learn_span.finish("advisory_retrieved" if advisories else "no_prior_correction")
         graph = [
             GraphRelationship(link.left, link.right, "CORRELATES_WITH", link.basis)
             for link in evidence.links
@@ -393,6 +410,7 @@ class InvestigateIncident:
                 "graph": [asdict(edge) for edge in graph],
                 "mechanism_policy_version": MECHANISM_POLICY_VERSION,
                 "decision": asdict(decision),
+                "learning": learning_payload,
                 **(
                     {"trace_parent": trace_parent(), "trace_id": trace_id()}
                     if trace_parent()

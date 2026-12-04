@@ -188,7 +188,9 @@ def main() -> None:
 
         exact = http.get(f"{tempo}/api/traces/{sync_id}").raise_for_status().json()
         assert exact.get("batches") or exact.get("resourceSpans")
-        sync_time = int(remediation["remediate.sync"]["start_unix_nano"]) // 1_000_000_000
+        sync_time = (
+            int(remediation["remediate.sync"]["start_unix_nano"]) // 1_000_000_000
+        )
         search_args = {
             "q": '{ resource.service.name = "prohori-worker" && name = "remediate.sync" }',
             "limit": 20,

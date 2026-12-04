@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { Panel } from "../components/ui/Panel";
+import { useOperatorAuth } from "../context/operatorAuthContext";
 import type { AgentEvent, AgentSession, Autonomy } from "../types/agent";
 
 const control = "rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200";
@@ -138,7 +139,10 @@ function Checkpoint({ session, token, refresh }: { session: AgentSession; token:
 }
 
 export function Agent() {
-  const [token, setToken] = useState("");
+  const { token: sessionToken } = useOperatorAuth();
+  const [localToken, setLocalToken] = useState("");
+  const token = localToken || sessionToken;
+  const setToken = setLocalToken;
   const [incident, setIncident] = useState("");
   const [sessionId, setSessionId] = useState(() => new URLSearchParams(window.location.search).get("agentSession") ?? "");
   const [cancelRationale, setCancelRationale] = useState("");

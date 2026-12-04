@@ -10,6 +10,10 @@ from prohori.api.reliability import Identifier
 router = APIRouter(prefix="/api/v1/remediation", tags=["development remediation"])
 
 
+class ExecuteInput(StartInput):
+    accelerated_replay: bool = False
+
+
 class ReviewInput(VersionedInput):
     action: Literal["approve", "reject", "cancel", "close"]
     rationale: Annotated[
@@ -34,10 +38,18 @@ async def status(request: Request) -> dict:
 
 @router.post("/authorizations/{identity}/execute", status_code=202)
 async def execute(
-    request: Request, identity: Identifier, payload: StartInput, key: Key, token: Token = None
+    request: Request, identity: Identifier, payload: ExecuteInput, key: Key, token: Token = None
 ) -> dict:
     actor = demo_actor(request, token)
-    return await command(service(request).enqueue(identity, actor, payload.dry_run, key))
+    return await command(
+        service(request).enqueue(
+            identity,
+            actor,
+            payload.dry_run,
+            key,
+            accelerated_replay=payload.accelerated_replay,
+        )
+    )
 
 
 @router.get("/sagas")

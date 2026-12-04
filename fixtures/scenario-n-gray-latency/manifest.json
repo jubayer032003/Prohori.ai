@@ -1,0 +1,18 @@
+{
+  "id": "scenario-n-gray-latency",
+  "title": "Scenario N \u2014 Gray Latency Failure",
+  "description": "All 300 requests return HTTP 200 (100% availability), while p99 latency degrades to 480ms on two routes (SEV-2 latency_objective).",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a721 N",
+  "signals": [
+    "requests",
+    "coverage"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "61f287b6be7a0b946de68dbcbeb71055ae890102b725a4919b4cf3110941700c",
+  "record_count": 360
+}

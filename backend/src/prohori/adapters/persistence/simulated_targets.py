@@ -46,10 +46,11 @@ class SqlSimulatedTargets:
             "changed_at": self._at(row.data["changed_at"]),
             "actor_type": row.data["actor_type"],
             "emergency": row.data["emergency"],
-            "owner": "gitops",
-            "source": "git",
+            "change_message": row.data.get("change_message", ""),
+            "owner": row.data.get("owner", "gitops"),
+            "source": row.data.get("source", "git"),
             "drift": row.data["drift"],
-            "reconciling": False,
+            "reconciling": row.data.get("reconciling", False),
             "sync_allowed": row.data["sync_allowed"],
             "scope": row.data["scope"],
             "provenance": "postgres-simulated",
@@ -81,7 +82,11 @@ class SqlSimulatedTargets:
             "changed_at": changed_at.isoformat(),
             "actor_type": "automation",
             "emergency": emergency,
+            "change_message": "",
+            "owner": "gitops",
+            "source": "git",
             "drift": False,
+            "reconciling": False,
             "sync_allowed": True,
             "scope": [target["service"]],
             "sync_failure": sync_failure,
@@ -93,3 +98,52 @@ class SqlSimulatedTargets:
                 .values(id=identity, revision=revision, data=data)
                 .on_conflict_do_nothing()
             )
+
+    async def initialize_scenario_target(
+        self,
+        target: dict,
+        configuration: dict,
+        revision: str,
+        changed_at,
+        *,
+        actor_type: str = "automation",
+        emergency: bool = False,
+        change_message: str = "",
+        owner: str = "gitops",
+        source: str = "git",
+        drift: bool = False,
+        reconciling: bool = False,
+        sync_allowed: bool = True,
+        sync_failure: bool = False,
+    ) -> None:
+        """Initialize or reset an unowned disposable scenario target for repeatable demos."""
+        identity = fingerprint(target)
+        data = {
+            "target": target,
+            "applied": configuration,
+            "desired": configuration,
+            "desired_revision": revision,
+            "changed_at": changed_at.isoformat(),
+            "actor_type": actor_type,
+            "emergency": emergency,
+            "change_message": change_message,
+            "owner": owner,
+            "source": source,
+            "drift": drift,
+            "reconciling": reconciling,
+            "sync_allowed": sync_allowed,
+            "scope": [target["service"]],
+            "sync_failure": sync_failure,
+            "owner_saga": None,
+        }
+        async with self.database.session() as session, session.begin():
+            existing = await session.get(SimulatedTargetRow, identity, with_for_update=True)
+            if existing is None:
+                session.add(SimulatedTargetRow(id=identity, revision=revision, data=data))
+            elif existing.data.get("owner_saga") is not None:
+                raise ValueError(
+                    "Simulator target is currently owned by an active remediation Saga"
+                )
+            else:
+                existing.revision = revision
+                existing.data = data

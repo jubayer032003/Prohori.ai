@@ -41,6 +41,7 @@ _ATTRIBUTES = (
     "original_trace_id",
     "exemplar_trace_id",
     "name",
+    "message",
 )
 
 
@@ -123,7 +124,14 @@ class SqlInvestigationEvidence:
                     payload["attributes"]
                     | {
                         key: payload[key]
-                        for key in ("name", "value", "span_id", "parent_span_id", "duration_ms")
+                        for key in (
+                            "name",
+                            "value",
+                            "span_id",
+                            "parent_span_id",
+                            "duration_ms",
+                            "message",
+                        )
                         if key in payload
                     }
                 )

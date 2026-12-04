@@ -20,6 +20,22 @@ PROHORI.AI investigates service incidents in the fictional Kolapata Pay mesh. Th
 
 See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status.
 
+## Demonstration Quick Start (Scenario Lab A–R)
+
+Launch the local HA demonstration console (PostgreSQL, 2 FastAPI replicas + HAProxy, independent worker, Collector/Prometheus/Loki/Tempo, React frontend, isolated demo simulator):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1
+```
+
+Open <http://localhost:5173/#scenario-lab> and unlock operator controls with the local token written to `tmp/demo/operator-token`. Run the automated **A–R** acceptance suite against the running stack:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/run-scenarios.ps1 -Suite all -Mode deterministic
+```
+
+See [Demonstration Guide](docs/DEMO-GUIDE.md) and [Scenario A–R Acceptance Report](docs/SCENARIO-ACCEPTANCE.md) for the flagship walkthrough, contrasting cases, and verified run records. Note that bundled Scenario A–R fixtures are explicitly labeled `specification-derived`; official organizer fixtures remain absent.
+
 The Reliability console evaluates stored canonical observations and pairs of one-minute counters.
 Replay `reliability-gray`, select the completed replay in Reliability, set the minimum to 10 and
 evaluate. The fixture has 20 eligible requests, of which 15 satisfy the default 250 ms objective.

@@ -34,7 +34,13 @@ export const api = {
   remediationStatus: () => request<{ enabled: boolean; provenance: string }>("/api/v1/remediation/status"),
   remediationSagas: () => request<import("../types/remediation").Saga[]>("/api/v1/remediation/sagas"),
   remediationSaga: (id: string) => request<import("../types/remediation").Saga>(`/api/v1/remediation/sagas/${encodeURIComponent(id)}`),
-  remediationStart: (id: string, token: string) => post<import("../types/remediation").Saga>(`/api/v1/remediation/authorizations/${encodeURIComponent(id)}/execute`, {}, "POST", { "X-Operator-Token": token }),
+  remediationStart: (id: string, token: string, acceleratedReplay = false) =>
+    post<import("../types/remediation").Saga>(
+      `/api/v1/remediation/authorizations/${encodeURIComponent(id)}/execute`,
+      { accelerated_replay: acceleratedReplay },
+      "POST",
+      { "X-Operator-Token": token },
+    ),
   remediationReview: (id: string, payload: unknown, token: string) => post<import("../types/remediation").Saga>(`/api/v1/remediation/sagas/${encodeURIComponent(id)}/review`, payload, "POST", { "X-Operator-Token": token }),
   safetyEvaluations: () => request<import("../types/safety").SafetyEvaluation[]>("/api/v1/safety/evaluations"),
   safetyHistory: (id: string) => request<import("../types/safety").SafetyEvaluation & { history: Array<{ type: string; at: string; version: number; status: string; trace_id?: string }> }>(`/api/v1/safety/evaluations/${encodeURIComponent(id)}`),
@@ -85,4 +91,17 @@ export const api = {
   scenarios: () => request<Scenario[]>("/api/v1/scenarios"),
   replays: () => request<ReplaySession[]>("/api/v1/replay"),
   replay: (scenarioId: string) => post<ReplaySession>("/api/v1/replay", { scenario_id: scenarioId }),
+  scenarioLabCatalog: () => request<import("../types/scenario").ScenarioCatalogItem[]>("/api/v1/scenario-lab/catalog"),
+  scenarioLabReadiness: () => request<import("../types/scenario").ScenarioReadiness>("/api/v1/scenario-lab/readiness"),
+  scenarioLabRuns: () => request<import("../types/scenario").ScenarioRunSummary[]>("/api/v1/scenario-lab/runs"),
+  scenarioLabRun: (runId: string) => request<import("../types/scenario").ScenarioRunDetail>(`/api/v1/scenario-lab/runs/${encodeURIComponent(runId)}`),
+  scenarioLabLaunch: (scenarioId: string, reasoningMode: "deterministic" | "live_ai", token: string) =>
+    post<import("../types/scenario").ScenarioRunDetail>(
+      "/api/v1/scenario-lab/runs",
+      { scenario_id: scenarioId, reasoning_mode: reasoningMode },
+      "POST",
+      { "X-Operator-Token": token },
+    ),
+  learningCorrections: () => request<import("../types/learning").CorrectionRecord[]>("/api/v1/learning/corrections"),
+  learningSummary: () => request<import("../types/learning").CalibrationSummary>("/api/v1/learning/summary"),
 };

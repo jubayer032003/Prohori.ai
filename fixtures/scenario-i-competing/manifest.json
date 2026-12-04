@@ -1,0 +1,21 @@
+{
+  "id": "scenario-i-competing",
+  "title": "Scenario I \u2014 Competing Changes",
+  "description": "App deploy and pool commit land 6 minutes apart; mechanism-based attribution picks DestinationRule via (503, UO) and rules out app deploy.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a721 I",
+  "signals": [
+    "metrics",
+    "logs",
+    "traces",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "8f8f8f2e9fa34b86dabbf44be42312957ba20ae86de0c2f72294ca6482a0fe7e",
+  "record_count": 370
+}

@@ -1,0 +1,20 @@
+{
+  "id": "scenario-p-blind-spot",
+  "title": "Scenario P \u2014 Telemetry Blind Spot",
+  "description": "Caller traces sampled out and Git change history unavailable; platform records explicit gaps and abstains to NEEDS_REVIEW.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part II \u00a721 P",
+  "signals": [
+    "metrics",
+    "logs",
+    "requests",
+    "changes"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "08cd8b97149d4d542c59cd617afd3209b16f10c1c6a9b8f8fdb25d95c84fb4bc",
+  "record_count": 368
+}

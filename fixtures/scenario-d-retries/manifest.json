@@ -1,0 +1,18 @@
+{
+  "id": "scenario-d-retries",
+  "title": "Scenario D \u2014 Retry Amplification",
+  "description": "3 attempts per failed request yield 11.11% internal error rate vs 4.0% user-visible error rate (1.08x load amplification).",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part I \u00a713 D & Part II Errata #4",
+  "signals": [
+    "requests",
+    "coverage"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "efdaf64025d963d6611a2d980910bbd5a3cdb430c68a29bffc66b43d5c0ff3a8",
+  "record_count": 1140
+}

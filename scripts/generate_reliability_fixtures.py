@@ -18,7 +18,9 @@ def main() -> None:
     parser.add_argument("--failed", type=int, default=0, help="Failed stable requests")
     parser.add_argument("--canary-failed", type=int, default=0)
     parser.add_argument("--shed", type=int, default=0)
-    parser.add_argument("--retries", type=int, default=0, help="Retries per failed stable request")
+    parser.add_argument(
+        "--retries", type=int, default=0, help="Retries per failed stable request"
+    )
     parser.add_argument("--slow", type=int, default=0)
     parser.add_argument("--slow-ms", type=int, default=450)
     parser.add_argument("--minutes", type=int, default=5)
@@ -26,8 +28,12 @@ def main() -> None:
     parser.add_argument("--affected-pod")
     parser.add_argument("--failed-merchant")
     args = parser.parse_args()
-    if not args.id or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for char in args.id):
-        parser.error("Fixture ID must use lowercase ASCII letters, digits, underscores or hyphens.")
+    if not args.id or any(
+        char not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for char in args.id
+    ):
+        parser.error(
+            "Fixture ID must use lowercase ASCII letters, digits, underscores or hyphens."
+        )
     if (
         min(args.failed, args.canary_failed, args.shed, args.retries, args.slow) < 0
         or not 1 <= args.minutes <= 43200
@@ -105,7 +111,9 @@ def main() -> None:
         "signals": ["requests", "coverage"],
         "limitations": ["Artificial traffic"],
     }
-    (directory / "manifest.json").write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
+    (directory / "manifest.json").write_bytes(
+        (json.dumps(manifest, indent=2) + "\n").encode()
+    )
     print(directory)
 
 

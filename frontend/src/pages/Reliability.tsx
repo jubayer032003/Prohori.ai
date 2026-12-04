@@ -58,6 +58,7 @@ export interface Incident {
   id: string;
   severity: string;
   service: string;
+  status?: string;
   condition: string;
   attribution: string;
   detected_at: string;

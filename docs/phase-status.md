@@ -1,5 +1,16 @@
 # Phase Status
 
+## Phase 9 (Demo-First Release) — implemented (specification-derived development acceptance)
+
+Verified on 2026-12-05 (UTC+6). Preserves the Phase 8 HA monolith, safety authority, remediation Saga, and verification core while delivering a functional Scenario Lab demonstration release:
+
+- **Scenario Registry & Lab Orchestrator**: Pure-domain registry covering all 18 scenarios **A–R** (`backend/src/prohori/domain/scenarios.py`), durable `scenario_runs` table (Alembic migration `20261205_0011`), worker orchestration, and `/api/v1/scenario-lab/*` APIs.
+- **Specification-Derived Fixtures (A–R)**: Checksum-validated development fixtures (`fixtures/scenario-a-flagship` .. `fixtures/scenario-r-faulty-model`) replayed through the shared engines with zero hardcoded outcomes. All 18 scenarios passed automated acceptance (**18 / 18 PASS**, `55 / 55` checks) in deterministic mode; Scenario **I** also passed **3 / 3** in Live AI (`groq / openai/gpt-oss-120b`) mode.
+- **Minimal Learn Stage (R14 Vertical Slice)**: Pure-domain correction matching and calibration (`domain/learning.py`), PostgreSQL store (`adapters/persistence/learning.py`), advisory-only prior-correction retrieval during investigation (`pipeline.learn` trace span), and `/api/v1/learning/{corrections,summary}` endpoints (`model_retraining=false`).
+- **Simple Functional Web Console**: Nine-route React/TypeScript UI (`Overview`, `Scenario Lab`, `Incidents`, `Reliability`, `AI Investigation`, `Safety`, `Remediation`, `Platform Health`, `Settings`), live global header (`PROHORI.AI`, environment badge, Current Provider, Current Autonomy, Platform Health, Emergency Stop), Demonstration Readiness Panel, and **Scenario Execution Detail** view with 8-stage timeline and acceptance panel. Browser E2E verification passed across all 9 views, Emergency Stop toggle, and live UI flows for **A** (`RESOLVED`), **F** (blocked), **P** (`NEEDS_REVIEW`), **H** (`ESCALATED`), and **Q** (guardrail protection) with zero console or HTTP `>= 400` errors.
+- **Reproducible Demo Launchers**: Isolated demo overlay (`infrastructure/compose.demo.yaml`), `scripts/start-demo.ps1`, `scripts/stop-demo.ps1`, and `scripts/run-scenarios.ps1`.
+- See [Demo Guide](DEMO-GUIDE.md) and [Scenario Acceptance Report](SCENARIO-ACCEPTANCE.md). Official organizer fixtures and external production control planes remain open in [deferred acceptance](deferred-acceptance.md).
+
 ## Phase 8 — partial
 
 The Phase 8 core is verified for Phase 9 development. Phase 8.1 exercised authorized

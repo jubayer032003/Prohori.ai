@@ -27,6 +27,21 @@ def exposition(snapshot: dict) -> bytes:
     ).encode()
 
 
+async def reasoning_status(container) -> dict:
+    try:
+        async with asyncio.timeout(1.2):
+            details = await container.agent.providers()
+    except (SQLAlchemyError, TimeoutError, OSError):
+        return {"provider": container.settings.reasoning_provider, "status": "unknown"}
+    primary = details["primary"]
+    observed = details.get("last_observed") or {}
+    return {
+        "provider": primary["provider"],
+        "status": primary["status"],
+        "last_observed_at": observed.get("at"),
+    }
+
+
 async def platform_status(store, container, prometheus_url: str, ha: bool, target: float) -> dict:
     async def state() -> dict | None:
         try:
@@ -34,20 +49,6 @@ async def platform_status(store, container, prometheus_url: str, ha: bool, targe
                 return await store.snapshot()
         except (SQLAlchemyError, TimeoutError, OSError):
             return None
-
-    async def reasoning() -> dict:
-        try:
-            async with asyncio.timeout(1.2):
-                details = await container.agent.providers()
-        except (SQLAlchemyError, TimeoutError, OSError):
-            return {"provider": container.settings.reasoning_provider, "status": "unknown"}
-        primary = details["primary"]
-        observed = details.get("last_observed") or {}
-        return {
-            "provider": primary["provider"],
-            "status": primary["status"],
-            "last_observed_at": observed.get("at"),
-        }
 
     async def monitoring() -> tuple[list | None, list | None]:
         if not ha:
@@ -87,7 +88,7 @@ async def platform_status(store, container, prometheus_url: str, ha: bool, targe
         monitoring(),
         container.telemetry.status(),
         container.database.schema_status(),
-        reasoning(),
+        reasoning_status(container),
     )
     now = time.time()
     heartbeat = persisted and persisted["heartbeat"]

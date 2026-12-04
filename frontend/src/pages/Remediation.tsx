@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { Panel } from "../components/ui/Panel";
+import { useOperatorAuth } from "../context/operatorAuthContext";
 
 const field = "rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm";
 const button = "rounded border border-emerald-700 px-3 py-2 text-sm text-emerald-200 disabled:opacity-40";
@@ -9,7 +10,10 @@ const label = (text: string) => text.replaceAll("_", " ");
 const time = (text: string) => new Date(text).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + " BST";
 
 export function Remediation() {
-  const [token, setToken] = useState("");
+  const { token: sessionToken } = useOperatorAuth();
+  const [localToken, setLocalToken] = useState("");
+  const token = localToken || sessionToken;
+  const setToken = setLocalToken;
   const [proposal, setProposal] = useState("");
   const [id, setId] = useState("");
   const [rationale, setRationale] = useState("");

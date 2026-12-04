@@ -22,6 +22,19 @@ class StartInput(BaseModel):
     dry_run: bool = False
 
 
+class AgentStartInput(StartInput):
+    reasoning_mode: (
+        Literal[
+            "deterministic",
+            "live_ai",
+            "fault:mixed",
+            "fault:loop",
+            "fault:prompt-injection",
+        ]
+        | None
+    ) = None
+
+
 class VersionedInput(StartInput):
     version: int = Field(ge=0)
 
@@ -91,10 +104,24 @@ async def tools(request: Request) -> dict:
 
 @router.post("/incidents/{incident_id}/agent/start", status_code=202)
 async def start(
-    request: Request, incident_id: Identifier, payload: StartInput, _key: Key, token: Token = None
+    request: Request,
+    incident_id: Identifier,
+    payload: AgentStartInput,
+    _key: Key,
+    token: Token = None,
 ) -> dict:
     actor = demo_actor(request, token)
-    return await command(runtime(request).start(incident_id, actor, payload.dry_run))
+    if (
+        payload.reasoning_mode
+        and payload.reasoning_mode.startswith("fault:")
+        and request.app.state.settings.environment != "development"
+    ):
+        raise HTTPException(403, "Fault reasoning is available only in development")
+    return await command(
+        runtime(request).start(
+            incident_id, actor, payload.dry_run, reasoning_mode=payload.reasoning_mode
+        )
+    )
 
 
 @router.get("/agent/sessions")

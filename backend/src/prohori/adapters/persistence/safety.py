@@ -234,9 +234,11 @@ class SqlSafetyAuthority:
     async def _conflict(self, session, target, identity, now):
         return await session.scalar(
             select(SafetyProposalRow)
+            .join(IncidentRow, SafetyProposalRow.incident_id == IncidentRow.id)
             .where(
                 SafetyProposalRow.target_key == target,
                 SafetyProposalRow.id != identity,
+                IncidentRow.status.notin_(("RESOLVED", "ESCALATED", "CLOSED")),
                 SafetyProposalRow.data["approval"]["status"].astext.in_(("pending", "approved")),
                 SafetyProposalRow.data["proposal"]["expires_at"].astext > now.isoformat(),
             )

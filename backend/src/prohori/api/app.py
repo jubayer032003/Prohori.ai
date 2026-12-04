@@ -19,10 +19,12 @@ from prohori.adapters.telemetry.ports import LiveTraceQuery
 from prohori.adapters.telemetry.resilience import CircuitOpen
 from prohori.api.agent import router as agent_router
 from prohori.api.investigation import router as investigation_router
-from prohori.api.platform import exposition, platform_status
+from prohori.api.learning import router as learning_router
+from prohori.api.platform import exposition, platform_status, reasoning_status
 from prohori.api.reliability import router as reliability_router
 from prohori.api.remediation import router as remediation_router
 from prohori.api.safety import router as safety_router
+from prohori.api.scenarios import router as scenario_lab_router
 from prohori.api.schemas import (
     HealthResponse,
     ReadinessResponse,
@@ -70,6 +72,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     )
     app.state.database = resolved_database
     app.state.settings = resolved
+    app.state.container = container
     app.state.telemetry = container.telemetry
     app.state.replay = container.replay
     app.state.reliability = container.reliability
@@ -78,6 +81,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.agent = container.agent
     app.state.safety = container.safety
     app.state.remediation = container.remediation
+    app.state.learning = container.learning
+    app.state.scenario_lab = container.scenario_lab
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
@@ -263,9 +268,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     async def system_status(request: Request) -> SystemStatusResponse:
         database_ready = await request.app.state.database.ready()
         count = None
+        provider_status = "unknown"
         if database_ready:
             async with request.app.state.database.session() as session:
                 count = await SqlServiceRepository(session).count()
+            provider_status = (await reasoning_status(container))["status"]
         return SystemStatusResponse(
             phase=2,
             environment=request.app.state.settings.environment,
@@ -275,8 +282,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 "database": "ready" if database_ready else "unavailable",
                 "worker": "replay-enabled",
                 "telemetry": "implemented",
-                "reasoning": "not-yet-configured",
-                "remediation": "not-yet-configured",
+                "reasoning": provider_status,
+                "remediation": "enabled" if container.remediation is not None else "disabled",
             },
         )
 
@@ -286,5 +293,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(agent_router)
     app.include_router(safety_router)
     app.include_router(remediation_router)
+    app.include_router(learning_router)
+    app.include_router(scenario_lab_router)
 
     return app

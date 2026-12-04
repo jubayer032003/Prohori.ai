@@ -1,0 +1,18 @@
+{
+  "id": "scenario-e-pod",
+  "title": "Scenario E \u2014 Localized Pod Failure",
+  "description": "One of six payments-api pods fails 2 requests (0.67% total, <14.4x burn); SEV-2 localized pod incident raised.",
+  "provenance": "specification-derived",
+  "source": "CHA-BAGAN_OPS_AI_Cleaned.pdf Part I \u00a713 E",
+  "signals": [
+    "requests",
+    "coverage"
+  ],
+  "limitations": [
+    "Specification-derived development fixture; not an official organizer pack"
+  ],
+  "dataset": "dataset.json",
+  "schema_version": 1,
+  "sha256": "7d806daf374a2990f55b25a1230692b1e114dcbb2bfc32a8858b505807938101",
+  "record_count": 720
+}

@@ -123,20 +123,37 @@ class ReplayService:
             for item in fixture.records
         ]
         base_original = min(original_times)
-        # End the replay just behind wall clock so every rebased signal is immediately
-        # queryable while retaining the source event spacing.
-        base_replay = started_at - (max(original_times) - base_original) - timedelta(seconds=5)
+        reserve_minutes = int(fixture.manifest.get("reserve_recovery_window_minutes", 0))
+        # End the replay just behind wall clock (or before a reserved recovery slot)
+        # so every rebased signal is immediately queryable while retaining spacing.
+        base_replay = (
+            started_at
+            - (max(original_times) - base_original)
+            - timedelta(minutes=reserve_minutes, seconds=5)
+        )
+        batch: list[tuple[int, dict[str, Any], datetime, datetime]] = []
         for index, record in enumerate(fixture.records):
             if index < checkpoint:
                 continue
             original = datetime.fromisoformat(record["original_timestamp"].replace("Z", "+00:00"))
             replayed = base_replay + (original - base_original)
             if record["kind"] in {"metric", "log", "trace"}:
+                if batch:
+                    await self._persist_batch(session_id, batch, fixture)
+                    batch.clear()
                 await self._send_otlp(
                     self._replay_signal(record, session_id, fixture.manifest["provenance"]),
                     replayed,
                 )
-            await self._persist_record(session_id, index, record, original, replayed, fixture)
+                await self._persist_record(session_id, index, record, original, replayed, fixture)
+            else:
+                batch.append((index, record, original, replayed))
+                if len(batch) >= 200:
+                    await self._persist_batch(session_id, batch, fixture)
+                    batch.clear()
+        if batch:
+            await self._persist_batch(session_id, batch, fixture)
+            batch.clear()
         async with self.database.session() as session, session.begin():
             row = await session.get(ReplaySessionRow, session_id, with_for_update=True)
             if row:
@@ -201,6 +218,70 @@ class ReplayService:
             if row:
                 row.checkpoint = index + 1
                 row.emitted_count = max(row.emitted_count, index + 1)
+
+    async def _persist_batch(
+        self,
+        session_id: str,
+        batch: list[tuple[int, dict[str, Any], datetime, datetime]],
+        fixture: ScenarioFixture,
+    ) -> None:
+        now = datetime.now(UTC).isoformat()
+        obs_rows = []
+        ev_rows = []
+        max_index = 0
+        for index, record, original, replayed in batch:
+            max_index = max(max_index, index)
+            observation_id = _stable("obs", f"{session_id}:{index}")
+            evidence_id = _stable("ev", f"{session_id}:{index}")
+            payload = {
+                **record,
+                "provenance": fixture.manifest["provenance"],
+                "original_timestamp": original.isoformat(),
+                "replay_timestamp": replayed.isoformat(),
+                "ingestion_timestamp": now,
+            }
+            if record.get("trace_id"):
+                payload["emitted_trace_id"] = self._scoped_signal_id(
+                    session_id, record["trace_id"], 32
+                )
+            obs_rows.append(
+                {
+                    "id": observation_id,
+                    "service_id": record["service_id"],
+                    "observation_type": record["kind"],
+                    "observed_at": replayed,
+                    "window_start": replayed,
+                    "window_end": replayed,
+                    "deduplication_key": f"{session_id}:{index}",
+                    "payload": payload,
+                }
+            )
+            ev_rows.append(
+                {
+                    "id": evidence_id,
+                    "observation_id": observation_id,
+                    "evidence_type": record["kind"],
+                    "source": "fixture-replay",
+                    "locator": f"{fixture.manifest['id']}#{index}",
+                    "payload": payload,
+                    "occurred_at": replayed,
+                }
+            )
+        async with self.database.session() as session, session.begin():
+            await session.execute(
+                insert(ObservationRow)
+                .values(obs_rows)
+                .on_conflict_do_nothing(index_elements=[ObservationRow.deduplication_key])
+            )
+            await session.execute(
+                insert(EvidenceRow)
+                .values(ev_rows)
+                .on_conflict_do_nothing(index_elements=[EvidenceRow.id])
+            )
+            row = await session.get(ReplaySessionRow, session_id, with_for_update=True)
+            if row:
+                row.checkpoint = max(row.checkpoint, max_index + 1)
+                row.emitted_count = max(row.emitted_count, max_index + 1)
 
     async def _send_otlp(self, record: dict[str, Any], timestamp: datetime) -> None:
         kind = record["kind"]

@@ -57,6 +57,7 @@ async def run() -> None:
         ("investigation", container.investigations.work_once),
         ("reasoning-agent", container.agent.work_once),
         ("safety-expiry", container.safety.expire_due),
+        ("scenario-lab", container.scenario_lab.work_once),
     ]
     if container.remediation:
         operations.append(("remediation", container.remediation.work_once))
