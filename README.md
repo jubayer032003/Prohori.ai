@@ -17,6 +17,12 @@ PROHORI.AI is the engineering foundation for an autonomous, evidence-driven inci
 
 See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status.
 
+The Reliability console evaluates stored canonical observations and pairs of one-minute counters.
+Replay `reliability-gray`, select the completed replay in Reliability, set the minimum to 10 and
+evaluate. The fixture has 20 eligible requests, of which 15 satisfy the default 250 ms objective.
+Read [the evaluation contract](docs/slo-engine.md) and
+[verification record](docs/verification/phase-3-validation.md) for supported inputs and limitations.
+
 ## Docker setup
 
 Requirements: Docker with Compose v2.

@@ -5,14 +5,14 @@ claim later business calculations or official fixture acceptance.
 
 | Req | Mandatory outcome | Planned module | Phase | Status |
 |---|---|---|---:|---|
-| R1 | Honest edge SLI, exclusions, budget and multi-window burn | `domain/slo`, Observe stage | 3 | Partial: typed policy only |
+| R1 | Honest edge SLI, exclusions, budget and multi-window burn | `domain/slo`, Observe stage | 3 | partial: canonical replay and policy recomputation verified; no continuous live request coverage producer |
 | R2 | Object/field/value/change attribution with metric, log and trace evidence | `domain/attribution`, Reasoning port | 5 | Partial: entity and port contracts |
-| R3 | Blast radius, retry amplification and measured severity | `domain/entities`, Decide stage | 6 | Partial: typed model only |
+| R3 | Blast radius, retry amplification and measured severity | `domain/slo/detection.py` | 3 | partial: directed reachability, route and merchant impact, retry arithmetic and measured severity; replica completeness and advanced scenarios remain |
 | R4 | Ordered recovery ladder and safety classification | `domain/safety`, `application/saga` | 6 | Partial: policy/model foundation |
 | R5 | Approved, idempotent, reversible execution and audit | Remediation port, event/outbox stores | 7 | Partial: contracts, live schema and idempotency/outbox transaction tests |
 | R6 | Full injected chain, failure escalation and verified human closure | Verify stage, scenario runner | 9 | Partial: lifecycle rule only |
 | R7 | Real OTel Collector into metrics/logs/traces backends | `adapters/telemetry`, `infrastructure/otel` | 2 | Implemented: real ingestion/retrieval integration test |
-| R8 | 72h evaluator, four tiers, gaps, latency/merchant/low-traffic policies | `domain/slo`, Observe adapters | 3 | Partial: four tiers/low-traffic config |
+| R8 | 72h evaluator, four tiers, gaps, latency/merchant/low-traffic policies | `domain/slo`, Observe adapters | 3 | partial: stored counter, latency, merchant, budget and rule export paths; live ingestion and full-history stack validation remain |
 | R9 | Query and join evidence with bounded load and explicit gaps | telemetry ports, Correlate stage | 4 | Partial: live/fixture ports, exact IDs, bounded queries and gaps implemented; broader scenarios remain |
 | R10 | Mechanism attribution across four change sources and variants | attribution strategies/adapters | 5 | Planned |
 | R11 | Git-native remediation Saga through PR, approval, CI and sync | `application/saga`, `adapters/git` | 7 | Partial: boundary only |

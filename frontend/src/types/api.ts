@@ -57,5 +57,6 @@ export interface ReplaySession {
   checkpoint: number;
   emitted_count: number;
   created_at: string;
+  completed_at: string | null;
   last_error: string | null;
 }

@@ -1,0 +1,12 @@
+{
+  "id": "reliability-gray",
+  "title": "Gray failure on the payment route",
+  "description": "Five minutes of canonical requests with complete fixture coverage and a slow merchant segment.",
+  "provenance": "specification-derived",
+  "source": "Scenario N and R8 in the official problem statement",
+  "dataset": "dataset.json",
+  "sha256": "d4a2ac5d545fc5b7f41e247bb8287adb2730af6bf35911f15f5417f09c051e27",
+  "schema_version": 1,
+  "signals": ["requests", "coverage"],
+  "limitations": ["Development fixture", "No counter or official fixture coverage"]
+}

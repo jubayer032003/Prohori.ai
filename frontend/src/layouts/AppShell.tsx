@@ -35,6 +35,7 @@ export function AppShell({ children }: PropsWithChildren) {
               {index > 0 && <span className="text-[9px] uppercase text-slate-600">Later</span>}
             </div>
           ))}
+          <a href="#reliability" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Reliability</a>
         </nav>
       </aside>
       <main className="lg:pl-64">

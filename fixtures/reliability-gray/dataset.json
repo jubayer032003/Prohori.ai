@@ -1,0 +1,311 @@
+[
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:00:00Z",
+    "attributes": {
+      "request_id": "gray-0",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 450,
+      "merchant_id": "demo-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:00:10Z",
+    "attributes": {
+      "request_id": "gray-1",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 450,
+      "merchant_id": "demo-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:00:20Z",
+    "attributes": {
+      "request_id": "gray-2",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 450,
+      "merchant_id": "demo-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:00:30Z",
+    "attributes": {
+      "request_id": "gray-3",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 450,
+      "merchant_id": "demo-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:01:00Z",
+    "attributes": {
+      "request_id": "gray-4",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 450,
+      "merchant_id": "demo-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:01:10Z",
+    "attributes": {
+      "request_id": "gray-5",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:01:20Z",
+    "attributes": {
+      "request_id": "gray-6",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:01:30Z",
+    "attributes": {
+      "request_id": "gray-7",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:02:00Z",
+    "attributes": {
+      "request_id": "gray-8",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:02:10Z",
+    "attributes": {
+      "request_id": "gray-9",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:02:20Z",
+    "attributes": {
+      "request_id": "gray-10",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:02:30Z",
+    "attributes": {
+      "request_id": "gray-11",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:00Z",
+    "attributes": {
+      "request_id": "gray-12",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:10Z",
+    "attributes": {
+      "request_id": "gray-13",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:20Z",
+    "attributes": {
+      "request_id": "gray-14",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:30Z",
+    "attributes": {
+      "request_id": "gray-15",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:04:00Z",
+    "attributes": {
+      "request_id": "gray-16",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:04:10Z",
+    "attributes": {
+      "request_id": "gray-17",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:04:20Z",
+    "attributes": {
+      "request_id": "gray-18",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "request",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:04:30Z",
+    "attributes": {
+      "request_id": "gray-19",
+      "route": "edge-payment",
+      "outcome": "success",
+      "attempt_number": 1,
+      "final": true,
+      "latency_ms": 60,
+      "merchant_id": "baseline-merchant",
+      "is_canary": false
+    }
+  },
+  {
+    "kind": "coverage",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:05:00Z",
+    "attributes": {
+      "complete_seconds": 300,
+      "route": "edge-payment"
+    }
+  }
+]

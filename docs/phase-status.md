@@ -1,5 +1,14 @@
 # Phase Status
 
+## Phase 3 — partial
+
+The reliability engine evaluates stored canonical requests and paired counters. It exposes coverage,
+counterfactuals, burn tiers, independent latency and merchant results, budget methods, and an
+incident inbox. Evaluation snapshots and event/outbox records are persisted with evidence links.
+The official organizer pack is still absent. Continuous live coverage ingestion, opt-in schedule
+verification, advanced blast-radius verification, and end-to-end long-history acceptance remain open.
+See [Phase 3 validation](verification/phase-3-validation.md).
+
 ## Phase 2 — implemented
 
 Verified on 2026-12-04 with Docker Desktop 4.101.0 / Engine 29.10.1.

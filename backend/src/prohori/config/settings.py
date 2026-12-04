@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     telemetry_timeout_seconds: float = 3.0
     telemetry_query_limit: int = 200
     replay_poll_seconds: float = 1.0
+    slo_scheduled_services: list[str] = Field(default_factory=list, max_length=8)
+    slo_schedule_minutes: int = Field(default=1, ge=1, le=60)
     slo_target: float = 0.999
     error_budget_window_days: int = 30
     low_traffic_minimum_requests: int = 100

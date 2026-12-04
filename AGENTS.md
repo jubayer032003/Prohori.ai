@@ -19,6 +19,9 @@ Use Python 3.12+, FastAPI, Pydantic v2 at boundaries, SQLAlchemy 2, Alembic, Pos
 
 ## Configuration and time
 
+- Require explicit coverage to confirm an SLO window. Keep comparisons exact in domain logic.
+- Retain the policy snapshot, evaluation timestamp and evidence IDs for every recorded evaluation.
+
 Keep SLOs, burn tiers, exclusions, retry rules, safety policy, autonomy, agent budgets, verification holds and adapter selection in typed configuration. Do not scatter thresholds through business logic. Require offset-aware timestamps, normalize persisted values to UTC, and present user-facing times in Bangladesh Standard Time (UTC+6).
 
 ## Evidence, safety and AI

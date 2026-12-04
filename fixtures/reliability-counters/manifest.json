@@ -1,0 +1,11 @@
+{
+  "id": "reliability-counters",
+  "title": "One-minute counters with resets and gaps",
+  "description": "A paired request and error series with a restart and a missing scrape.",
+  "provenance": "synthetic",
+  "dataset": "dataset.json",
+  "sha256": "a04b5a42e891884d0a1eb3f6b5f801f6b906cd94884d7f855e3e30e9270db65c",
+  "schema_version": 1,
+  "signals": ["request counters"],
+  "limitations": ["Eight-minute development fixture", "Counters are already filtered by the eligible-v1 contract"]
+}

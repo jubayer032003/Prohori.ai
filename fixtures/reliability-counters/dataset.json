@@ -1,0 +1,90 @@
+[
+  {
+    "kind": "request_counter",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:00:00Z",
+    "attributes": {
+      "route": "edge-payment",
+      "counter_contract": "eligible-v1",
+      "total": 0,
+      "failed": 0
+    }
+  },
+  {
+    "kind": "request_counter",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:01:00Z",
+    "attributes": {
+      "route": "edge-payment",
+      "counter_contract": "eligible-v1",
+      "total": 200,
+      "failed": 8
+    }
+  },
+  {
+    "kind": "request_counter",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:02:00Z",
+    "attributes": {
+      "route": "edge-payment",
+      "counter_contract": "eligible-v1",
+      "total": 400,
+      "failed": 16
+    }
+  },
+  {
+    "kind": "request_counter",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:03:00Z",
+    "attributes": {
+      "route": "edge-payment",
+      "counter_contract": "eligible-v1",
+      "total": 0,
+      "failed": 0
+    }
+  },
+  {
+    "kind": "request_counter",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:05:00Z",
+    "attributes": {
+      "route": "edge-payment",
+      "counter_contract": "eligible-v1",
+      "total": 400,
+      "failed": 16
+    }
+  },
+  {
+    "kind": "request_counter",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:06:00Z",
+    "attributes": {
+      "route": "edge-payment",
+      "counter_contract": "eligible-v1",
+      "total": 600,
+      "failed": 24
+    }
+  },
+  {
+    "kind": "request_counter",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:07:00Z",
+    "attributes": {
+      "route": "edge-payment",
+      "counter_contract": "eligible-v1",
+      "total": 800,
+      "failed": 32
+    }
+  },
+  {
+    "kind": "request_counter",
+    "service_id": "gateway-edge",
+    "original_timestamp": "2026-01-15T10:08:00Z",
+    "attributes": {
+      "route": "edge-payment",
+      "counter_contract": "eligible-v1",
+      "total": 1000,
+      "failed": 40
+    }
+  }
+]
