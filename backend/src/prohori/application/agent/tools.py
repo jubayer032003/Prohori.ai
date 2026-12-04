@@ -1,10 +1,14 @@
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Any
 
+from prohori.application.investigation import InvestigationBudget, InvestigationContext
+from prohori.application.pipeline import StageResult
 from prohori.domain.agent import AgentState, ToolRequest, ToolResult
+from prohori.domain.attribution.investigation import ChangeScope
 from prohori.domain.value_objects import AutonomyLevel
 
 _IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,199}\Z")
@@ -73,11 +77,13 @@ class Tool:
     required: tuple[str, ...] = ()
     proposal: bool = False
 
-    def describe(self, result_limit: int, seconds: int) -> dict:
+    def describe(self, result_limit: int, seconds: int, *, compact: bool = False) -> dict:
         properties = {}
         for field in self.fields:
             if field == "limit":
                 properties[field] = {"type": "integer", "minimum": 1, "maximum": result_limit}
+            elif field == "refresh":
+                properties[field] = {"type": "boolean"}
             elif field == "evidence_ids":
                 properties[field] = {
                     "type": "array",
@@ -89,7 +95,7 @@ class Tool:
                 properties[field] = {"type": "string", "enum": list(_SOURCES)}
             else:
                 properties[field] = {"type": "string", "maxLength": 200}
-        return {
+        base = {
             "name": self.name,
             "purpose": self.purpose,
             "arguments": {
@@ -98,6 +104,10 @@ class Tool:
                 "required": list(self.required),
                 "additionalProperties": False,
             },
+        }
+        if compact:
+            return base
+        return base | {
             "result": {
                 "type": "object",
                 "required": ["status", "data", "evidence_ids"],
@@ -121,53 +131,51 @@ class Tool:
 _TOOLS = {
     item.name: item
     for item in (
-        Tool("get_incident_context", "Read incident, detection window, policy and replay facts"),
-        Tool("get_reliability_evaluation", "Read the frozen Observe results"),
-        Tool("query_metrics", "Read scoped metric query results", ("service", "limit")),
-        Tool("query_logs", "Read scoped log query results", ("service", "limit")),
-        Tool(
-            "get_trace", "Read an exact trace or trace-evidence reference", ("id", "limit"), ("id",)
-        ),
-        Tool("search_traces", "Search already scoped trace observations", ("service", "limit")),
+        Tool("get_incident_context", "Read incident, window, policy and replay facts"),
+        Tool("get_reliability_evaluation", "Read frozen Observe SLO results"),
+        Tool("query_metrics", "Read scoped metrics", ("service", "limit", "refresh")),
+        Tool("query_logs", "Read scoped logs", ("service", "limit", "refresh")),
+        Tool("get_trace", "Read exact trace or trace-evidence ID", ("id", "limit"), ("id",)),
+        Tool("search_traces", "Search scoped traces", ("service", "limit", "refresh")),
         Tool(
             "list_change_events",
-            "Read explicitly searched histories and coverage",
-            ("source", "limit"),
+            "Read scoped change histories and coverage",
+            ("source", "limit", "refresh"),
         ),
         Tool(
             "inspect_configuration_diff",
-            "Read exact field/value changes for a revision",
+            "Read exact field/value changes for a change ID",
             ("id",),
             ("id",),
         ),
         Tool("get_service_dependencies", "Read directed service dependencies", ("service",)),
-        Tool("get_replica_impact", "Read replica-level impact from Observe"),
-        Tool("get_merchant_impact", "Read merchant-level impact from Observe", ("limit",)),
-        Tool("get_evidence", "Read an exact registered evidence reference", ("id",), ("id",)),
-        Tool("inspect_evidence_gaps", "Read unresolved telemetry and source coverage gaps"),
-        Tool("correlate_observations", "Read exact cross-signal relationships", ("limit",)),
-        Tool("classify_failure_mechanism", "Read deterministic mechanism observations", ("limit",)),
+        Tool("get_replica_impact", "Read replica-level impact"),
+        Tool("get_merchant_impact", "Read merchant-level impact", ("limit",)),
+        Tool("get_evidence", "Read an exact evidence reference", ("id",), ("id",)),
+        Tool("inspect_evidence_gaps", "Read unresolved telemetry and coverage gaps"),
+        Tool("correlate_observations", "Read cross-signal links", ("limit",)),
+        Tool("classify_failure_mechanism", "Read mechanism observations", ("limit",)),
         Tool(
             "rank_candidate_causes",
-            "Compare hypotheses, counter-evidence and missing facts",
+            "Compare candidate causes, counter-evidence and gaps",
             ("limit",),
         ),
         Tool(
             "validate_attribution",
-            "Check an existing candidate and cited evidence",
+            "Validate a candidate ID and cited evidence IDs",
             ("id", "evidence_ids"),
             ("id", "evidence_ids"),
         ),
         Tool(
             "propose_attribution",
-            "Request operator review of a validated attribution",
+            "Submit validated attribution for human review",
             ("id", "evidence_ids"),
             ("id", "evidence_ids"),
             True,
         ),
         Tool(
             "propose_remediation",
-            "Prepare a review-only restoration intent for an exact configuration change",
+            "Prepare review-only restoration intent",
             ("id", "evidence_ids"),
             ("id", "evidence_ids"),
             True,
@@ -180,20 +188,25 @@ _TOOLS = {
         ),
         Tool(
             "abstain",
-            "End with unresolved evidence and a next question",
+            "End with unresolved evidence and a specific question",
             ("question",),
             ("question",),
         ),
-        Tool("complete_investigation", "Complete read-only investigation without a causal claim"),
+        Tool("complete_investigation", "Complete read-only L0 observation"),
     )
 }
 
 
 def catalog(
-    level: AutonomyLevel, limit: int, seconds: int, *, all_tools: bool = False
+    level: AutonomyLevel,
+    limit: int,
+    seconds: int,
+    *,
+    all_tools: bool = False,
+    compact: bool = False,
 ) -> tuple[dict, ...]:
     return tuple(
-        tool.describe(limit, seconds)
+        tool.describe(limit, seconds, compact=compact)
         for tool in _TOOLS.values()
         if all_tools or not tool.proposal or level != AutonomyLevel.L0_OBSERVE
     )
@@ -224,6 +237,8 @@ def validate_call(call: ToolRequest, report: dict, level: AutonomyLevel, limit: 
         raise ToolRefusal("invalid_review_question")
     if "limit" in args and (type(args["limit"]) is not int or not 1 <= args["limit"] <= limit):
         raise ToolRefusal("result_limit_exceeded")
+    if "refresh" in args and type(args["refresh"]) is not bool:
+        raise ToolRefusal("invalid_arguments")
     if "evidence_ids" in args:
         ids = args["evidence_ids"]
         if (
@@ -289,9 +304,168 @@ def validate_claim(report: dict, identity: str, cited: list[str], observed: set[
     }
 
 
+_COMPACT_ATTRS = (
+    "name",
+    "value",
+    "status_code",
+    "response_flags",
+    "reporter",
+    "route",
+    "upstream_service",
+    "object_kind",
+    "object_name",
+    "object_namespace",
+    "trace_id",
+    "span_id",
+    "span_kind",
+    "duration_ms",
+)
+
+
+def _compact_signal(item: dict[str, Any]) -> dict[str, Any]:
+    attrs = item.get("attributes") or {}
+    kept = {key: attrs[key] for key in _COMPACT_ATTRS if key in attrs and attrs[key] is not None}
+    return {
+        "id": item.get("id"),
+        "service": item.get("service"),
+        "kind": item.get("kind"),
+        "at": item.get("at"),
+        "attributes": kept,
+    }
+
+
+def compact_tool_result(tool: str, data: dict[str, Any]) -> dict[str, Any]:
+    if tool in {"query_metrics", "query_logs", "search_traces", "get_trace"}:
+        items = data.get("items") or []
+        if tool == "query_logs" and len(items) > 4:
+            grouped: dict[tuple, dict[str, Any]] = {}
+            for item in items:
+                attrs = item.get("attributes") or {}
+                sig = (
+                    item.get("service"),
+                    attrs.get("status_code"),
+                    attrs.get("response_flags"),
+                    attrs.get("reporter"),
+                    attrs.get("route"),
+                    attrs.get("upstream_service"),
+                )
+                entry = grouped.get(sig)
+                if entry is None:
+                    entry = _compact_signal(item) | {"count": 1, "evidence_ids": [item.get("id")]}
+                    grouped[sig] = entry
+                else:
+                    entry["count"] += 1
+                    if len(entry["evidence_ids"]) < 3:
+                        entry["evidence_ids"].append(item.get("id"))
+            compact_items = list(grouped.values())[:6]
+        else:
+            compact_items = [_compact_signal(item) for item in items[:6]]
+        out: dict[str, Any] = {"kind": data.get("kind"), "items": compact_items}
+        if data.get("gaps"):
+            out["gaps"] = data["gaps"][:6]
+        if data.get("refreshed"):
+            out["refreshed"] = True
+            out["coverage"] = data.get("coverage")
+        return out
+    if tool == "list_change_events":
+        compact_changes = [
+            {
+                "id": item.get("id"),
+                "source": item.get("source"),
+                "object": item.get("object"),
+                "effective_at": item.get("effective_at"),
+                "fields": item.get("fields", [])[:6],
+            }
+            for item in (data.get("items") or [])[:6]
+        ]
+        compact_coverage = [
+            {"source": item.get("source"), "status": item.get("status"), "count": item.get("count")}
+            for item in (data.get("coverage") or [])
+        ]
+        out = {"items": compact_changes, "coverage": compact_coverage}
+        if data.get("refreshed"):
+            out["refreshed"] = True
+        return out
+    if tool in {"classify_failure_mechanism", "rank_candidate_causes"}:
+        compact_candidates = [
+            {
+                key: item[key]
+                for key in (
+                    "id",
+                    "eligible",
+                    "target",
+                    "mechanism",
+                    "change_id",
+                    "evidence",
+                    "contradictions",
+                    "missing",
+                    "fields",
+                )
+                if key in item
+            }
+            for item in (data.get("candidates") or [])[:4]
+        ]
+        return {"candidates": compact_candidates, "gaps": (data.get("gaps") or [])[:6]}
+    return data
+
+
+def _context_from_report(report: dict) -> InvestigationContext:
+    ctx = report["context"]
+    evaluation = ctx["evaluation"]
+    window = evaluation["window"]
+    budget_raw = ctx.get("budget") or {}
+    budget = InvestigationBudget(
+        services=budget_raw.get("services", 5),
+        records=budget_raw.get("records", 40),
+        history_hours=budget_raw.get("history_hours", 24),
+        signal_minutes=budget_raw.get("signal_minutes", 30),
+        seconds=budget_raw.get("seconds", 18),
+        candidates=budget_raw.get("candidates", 20),
+    )
+    end = datetime.fromisoformat(window["end"])
+    start = max(
+        datetime.fromisoformat(window["start"]),
+        end - timedelta(minutes=budget.signal_minutes),
+    )
+    return InvestigationContext(
+        ctx["incident"],
+        evaluation,
+        StageResult("observe", ctx.get("observe_status", "ok"), evaluation["id"], ()),
+        tuple(tuple(edge) for edge in ctx.get("dependencies", ())),
+        tuple(ctx.get("services", ())),
+        start,
+        end,
+        start - timedelta(hours=budget.history_hours),
+        budget,
+    )
+
+
+def _serialize_signal(signal: Any) -> dict[str, Any]:
+    raw = asdict(signal)
+    if isinstance(raw.get("at"), datetime):
+        raw["at"] = raw["at"].isoformat()
+    return raw
+
+
+def _serialize_change(change: Any) -> dict[str, Any]:
+    raw = asdict(change)
+    if isinstance(raw.get("effective_at"), datetime):
+        raw["effective_at"] = raw["effective_at"].isoformat()
+    return raw
+
+
+def _serialize_coverage(coverage: Any) -> dict[str, Any]:
+    raw = asdict(coverage)
+    for key in ("start", "end", "retrieved_at"):
+        if isinstance(raw.get(key), datetime):
+            raw[key] = raw[key].isoformat()
+    return raw
+
+
 class InvestigationTools:
-    def __init__(self, reliability) -> None:
+    def __init__(self, reliability, evidence=None) -> None:
         self.reliability = reliability
+        self.evidence = evidence
 
     async def execute(
         self, name: str, args: dict, report: dict, observed: set[str], limit: int
@@ -330,9 +504,23 @@ class InvestigationTools:
                     "search_traces": "trace",
                     "get_trace": "trace",
                 }[name]
+                refreshed = False
+                refresh_coverage = None
+                pool = list(signals.values())
+                if args.get("refresh") and self.evidence is not None and name != "get_trace":
+                    live_items, cov = await self.evidence.signals(
+                        _context_from_report(report), kind
+                    )
+                    refreshed = True
+                    refresh_coverage = _serialize_coverage(cov)
+                    merged = {item["id"]: item for item in pool}
+                    for sig in live_items:
+                        entry = _serialize_signal(sig)
+                        merged.setdefault(entry["id"], entry)
+                    pool = list(merged.values())
                 selected = [
                     item
-                    for item in signals.values()
+                    for item in pool
                     if item["kind"] == kind
                     and ("service" not in args or item["service"] == args["service"])
                     and (
@@ -342,32 +530,59 @@ class InvestigationTools:
                 ][:count]
                 if "id" in args and not selected:
                     raise ToolRefusal("evidence_out_of_scope")
+                payload: dict[str, Any] = {
+                    "kind": kind,
+                    "items": selected,
+                    "gaps": correlation.get("gaps", [])[:limit] if not selected else [],
+                }
+                if refreshed:
+                    payload["refreshed"] = True
+                    payload["coverage"] = refresh_coverage
                 return ToolResult(
                     "ok",
-                    {
-                        "kind": kind,
-                        "items": selected,
-                        "gaps": correlation.get("gaps", [])[:limit] if not selected else [],
-                    },
+                    payload,
                     tuple(item["id"] for item in selected),
                 )
             case "list_change_events":
+                refreshed = False
+                change_pool = list(changes)
+                cov_pool = [
+                    item for item in correlation.get("coverage", []) if item["source"] in _SOURCES
+                ]
+                if args.get("refresh") and self.evidence is not None:
+                    ctx = _context_from_report(report)
+                    scope = ChangeScope(
+                        ctx.evaluation.get("replay"),
+                        ctx.services,
+                        ctx.change_start,
+                        ctx.end,
+                        ctx.budget.history_hours,
+                        ctx.budget.records,
+                    )
+                    sources = (args["source"],) if "source" in args else _SOURCES
+                    refreshed = True
+                    merged_changes = {item["id"]: item for item in change_pool}
+                    refreshed_cov = []
+                    for src in sources:
+                        items_src, cov_src = await self.evidence.list_changes(scope, src)
+                        for chg in items_src:
+                            entry = _serialize_change(chg)
+                            merged_changes.setdefault(entry["id"], entry)
+                        refreshed_cov.append(_serialize_coverage(cov_src))
+                    change_pool = list(merged_changes.values())
+                    cov_pool = refreshed_cov
                 selected = [
                     item
-                    for item in changes
+                    for item in change_pool
                     if "source" not in args or item["source"] == args["source"]
                 ][:count]
-                return ToolResult(
-                    "ok",
-                    {
-                        "items": selected,
-                        "coverage": [
-                            item
-                            for item in correlation.get("coverage", [])
-                            if item["source"] in _SOURCES
-                        ],
-                    },
-                )
+                payload = {
+                    "items": selected,
+                    "coverage": cov_pool,
+                }
+                if refreshed:
+                    payload["refreshed"] = True
+                return ToolResult("ok", payload)
             case "inspect_configuration_diff":
                 change = next((item for item in changes if item["id"] == args["id"]), None)
                 if change is None:

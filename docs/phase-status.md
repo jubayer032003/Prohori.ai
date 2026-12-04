@@ -1,11 +1,23 @@
 # Phase Status
 
+## Phase 5.1 — implemented (internal acceptance verified)
+
+Groq Cloud (`openai/gpt-oss-120b`, `reasoning_effort=low`, `include_reasoning=false`) is integrated
+behind the domain-owned `Reasoning` port with approved-host validation, multi-turn tool-call/result
+messages, accurate token accounting (separating request bytes, estimated tokens, reserved tokens,
+and provider-reported input/output/reasoning tokens), compact tool schemas, deterministic log
+compaction, request-driven scoped evidence refresh (`refresh: true`), durable PostgreSQL rate
+limiting (`RPM`/`RPD`/`TPM`/`TPD` + `x-ratelimit-*` / `retry-after`), and controlled `rules`
+fallback. Live Groq authentication, minimal inference, tool calling, overflow investigation with
+checkpoint approval, blind-spot abstention/review, and browser verification passed on the deployed
+stack. See [Phase 5.1 Groq validation](verification/phase-5.1-groq-validation.md).
+
 ## Phase 5 — partial
 
 The bounded agent runs as a durable worker, reads scoped Phase 4 evidence and records tool calls,
-guard decisions and operator checkpoints. OpenAI transport, deterministic rules and development
-fault providers are selectable. Provider acceptance with real credentials remains open.
-See [Phase 5 validation](verification/phase-5-validation.md) for tested boundaries.
+guard decisions and operator checkpoints. Groq, OpenAI, deterministic rules and development fault
+providers are selectable. See [Phase 5 validation](verification/phase-5-validation.md) and
+[Phase 5.1 Groq validation](verification/phase-5.1-groq-validation.md) for tested boundaries.
 
 ## Phase 4 — partial
 

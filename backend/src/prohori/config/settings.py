@@ -12,22 +12,24 @@ from prohori.domain.value_objects import AutonomyLevel
 
 
 class AgentLimitSettings(BaseModel):
-    steps: int = Field(default=16, ge=1, le=40)
-    model_calls: int = Field(default=16, ge=1, le=40)
-    tool_calls: int = Field(default=16, ge=1, le=40)
+    steps: int = Field(default=12, ge=1, le=40)
+    model_calls: int = Field(default=12, ge=1, le=40)
+    tool_calls: int = Field(default=12, ge=1, le=40)
     per_tool: int = Field(default=3, ge=1, le=8)
     duplicates: int = Field(default=1, ge=1, le=3)
     errors: int = Field(default=4, ge=1, le=12)
     seconds: int = Field(default=180, ge=10, le=600)
-    model_seconds: int = Field(default=15, ge=1, le=45)
+    model_seconds: int = Field(default=20, ge=1, le=60)
     tool_seconds: int = Field(default=4, ge=1, le=15)
     context_bytes: int = Field(default=22_000, ge=8_000, le=48_000)
     input_units: int = Field(default=230_000, ge=8_000, le=1_000_000)
     output_tokens: int = Field(default=600, ge=32, le=2000)
     output_total: int = Field(default=9600, ge=32, le=80_000)
     result_limit: int = Field(default=12, ge=3, le=25)
-    concurrent: int = Field(default=2, ge=1, le=4)
+    concurrent: int = Field(default=1, ge=1, le=4)
     review_seconds: int = Field(default=900, ge=10, le=86_400)
+    context_tokens: int = Field(default=5_000, ge=500, le=32_000)
+    total_tokens: int = Field(default=12_000, ge=500, le=200_000)
 
 
 class Settings(BaseSettings):
@@ -68,21 +70,117 @@ class Settings(BaseSettings):
     investigation_seconds: int = Field(default=18, ge=5, le=45)
     investigation_candidates: int = Field(default=20, ge=2, le=40)
     investigation_demo_token: SecretStr | None = None
-    reasoning_provider: Literal["rules", "openai", "fault"] = "rules"
+    reasoning_provider: Literal["rules", "openai", "groq", "fault"] = Field(
+        default="rules",
+        validation_alias=AliasChoices("PROHORI_REASONING_PROVIDER", "REASONING_PROVIDER"),
+    )
     reasoning_fallback: bool = True
+    llm_fallback_provider: Literal["rules", "none"] = Field(
+        default="rules",
+        validation_alias=AliasChoices("PROHORI_LLM_FALLBACK_PROVIDER", "LLM_FALLBACK_PROVIDER"),
+    )
     reasoning_fault_profile: str = Field(default="mixed", pattern=r"^[a-z-]{1,40}$")
-    llm_model: str = Field(default="", pattern=r"^[a-zA-Z0-9_.:-]{0,100}$")
+    llm_base_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("PROHORI_LLM_BASE_URL", "LLM_BASE_URL"),
+    )
+    llm_model: str = Field(
+        default="",
+        pattern=r"^[a-zA-Z0-9_.:/-]{0,120}$",
+        validation_alias=AliasChoices("PROHORI_LLM_MODEL", "LLM_MODEL"),
+    )
+    groq_fallback_model: str = Field(
+        default="",
+        pattern=r"^[a-zA-Z0-9_.:/-]{0,120}$",
+        validation_alias=AliasChoices("PROHORI_GROQ_FALLBACK_MODEL", "GROQ_FALLBACK_MODEL"),
+    )
+    llm_reasoning_effort: Literal["low", "medium", "high"] = Field(
+        default="low",
+        validation_alias=AliasChoices("PROHORI_LLM_REASONING_EFFORT", "LLM_REASONING_EFFORT"),
+    )
     llm_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("PROHORI_LLM_API_KEY", "OPENAI_API_KEY")
     )
+    groq_api_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("PROHORI_GROQ_API_KEY", "GROQ_API_KEY")
+    )
+    groq_rpm: int = Field(default=30, ge=1, le=10_000)
+    groq_rpd: int = Field(default=1_000, ge=1, le=1_000_000)
+    groq_tpm: int = Field(default=8_000, ge=500, le=10_000_000)
+    groq_tpd: int = Field(default=200_000, ge=1_000, le=100_000_000)
     agent_auto_severities: list[Literal["SEV-1", "SEV-2", "SEV-3"]] = Field(
         default_factory=list, max_length=3
+    )
+    agent_max_steps: int | None = Field(
+        default=None,
+        ge=1,
+        le=40,
+        validation_alias=AliasChoices("PROHORI_AGENT_MAX_STEPS", "AGENT_MAX_STEPS"),
+    )
+    agent_max_model_calls: int | None = Field(
+        default=None,
+        ge=1,
+        le=40,
+        validation_alias=AliasChoices("PROHORI_AGENT_MAX_MODEL_CALLS", "AGENT_MAX_MODEL_CALLS"),
+    )
+    agent_max_tool_calls: int | None = Field(
+        default=None,
+        ge=1,
+        le=40,
+        validation_alias=AliasChoices("PROHORI_AGENT_MAX_TOOL_CALLS", "AGENT_MAX_TOOL_CALLS"),
+    )
+    agent_max_context_tokens: int | None = Field(
+        default=None,
+        ge=500,
+        le=32_000,
+        validation_alias=AliasChoices(
+            "PROHORI_AGENT_MAX_CONTEXT_TOKENS", "AGENT_MAX_CONTEXT_TOKENS"
+        ),
+    )
+    agent_max_completion_tokens: int | None = Field(
+        default=None,
+        ge=32,
+        le=2_000,
+        validation_alias=AliasChoices(
+            "PROHORI_AGENT_MAX_COMPLETION_TOKENS", "AGENT_MAX_COMPLETION_TOKENS"
+        ),
+    )
+    agent_max_total_tokens: int | None = Field(
+        default=None,
+        ge=500,
+        le=200_000,
+        validation_alias=AliasChoices("PROHORI_AGENT_MAX_TOTAL_TOKENS", "AGENT_MAX_TOTAL_TOKENS"),
+    )
+    agent_max_concurrent_sessions: int | None = Field(
+        default=None,
+        ge=1,
+        le=4,
+        validation_alias=AliasChoices(
+            "PROHORI_AGENT_MAX_CONCURRENT_SESSIONS", "AGENT_MAX_CONCURRENT_SESSIONS"
+        ),
     )
     agent_limits: AgentLimitSettings = Field(default_factory=AgentLimitSettings)
 
     @property
     def runtime_limits(self) -> AgentLimits:
-        return AgentLimits(**self.agent_limits.model_dump())
+        values = self.agent_limits.model_dump()
+        overrides = {
+            "steps": self.agent_max_steps,
+            "model_calls": self.agent_max_model_calls,
+            "tool_calls": self.agent_max_tool_calls,
+            "context_tokens": self.agent_max_context_tokens,
+            "output_tokens": self.agent_max_completion_tokens,
+            "total_tokens": self.agent_max_total_tokens,
+            "concurrent": self.agent_max_concurrent_sessions,
+        }
+        for key, value in overrides.items():
+            if value is not None:
+                values[key] = value
+        return AgentLimits(**values)
+
+    @property
+    def fallback_enabled(self) -> bool:
+        return self.reasoning_fallback and self.llm_fallback_provider == "rules"
 
     @property
     def slo(self) -> SLOConfiguration:

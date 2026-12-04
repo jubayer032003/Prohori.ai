@@ -2,14 +2,16 @@ import asyncio
 import logging
 import time
 from dataclasses import asdict
-from datetime import datetime
-from typing import Protocol
+from datetime import datetime, timedelta
+from typing import Any, Protocol
 
+from prohori.adapters.reasoning.rate_limit import ProviderRateLimits, summarize_rate_state
 from prohori.application.agent.tools import (
     InvestigationTools,
     ToolRefusal,
     canonical,
     catalog,
+    compact_tool_result,
     eligible_candidate,
     fingerprint,
     sanitize,
@@ -29,7 +31,16 @@ from prohori.domain.agent import (
 from prohori.domain.ports.contracts import Clock, Reasoning
 from prohori.domain.value_objects import AutonomyLevel
 
-_DEGRADED = {"unavailable", "not_configured", "timeout", "authentication_failure", "rate_limited"}
+_DEGRADED = {
+    "unavailable",
+    "not_configured",
+    "timeout",
+    "authentication_failure",
+    "rate_limited",
+    "model_unavailable",
+}
+_EXTERNAL_PROVIDERS = {"groq", "openai"}
+_INSTRUCTIONS_OVERHEAD_CHARS = 520
 logger = logging.getLogger(__name__)
 
 
@@ -49,7 +60,15 @@ class AgentStore(Protocol):
         model_cost: tuple[int, int] | None = None,
         tool: tuple[str, str] | None = None,
     ) -> str | None: ...
-    async def finish(self, job: dict, event: dict, outcome: AgentState, now: datetime) -> None: ...
+    async def finish(
+        self,
+        job: dict,
+        event: dict,
+        outcome: AgentState,
+        now: datetime,
+        *,
+        next_run_at: datetime | None = None,
+    ) -> None: ...
     async def controls(self, default: AutonomyLevel) -> dict: ...
     async def change_controls(
         self,
@@ -68,6 +87,28 @@ class AgentStore(Protocol):
     async def next_incident(self, severity: tuple[str, ...]) -> str | None: ...
     async def provider_observation(self, provider: str, model: str | None) -> dict | None: ...
     async def metrics(self) -> dict[str, int]: ...
+    async def rate_limit_state(self, provider: str) -> dict[str, Any] | None: ...
+    async def reserve_rate_limit(
+        self,
+        provider: str,
+        limits: ProviderRateLimits,
+        estimated_tokens: int,
+        now: datetime,
+    ) -> tuple[float | None, str | None]: ...
+    async def reconcile_rate_limit(
+        self,
+        provider: str,
+        estimated_tokens: int,
+        actual_tokens: int | None,
+        rate_limit_headers: dict[str, Any] | None,
+        retry_after_seconds: float | None,
+        was_rate_limited: bool,
+        now: datetime,
+    ) -> None: ...
+
+
+def estimate_tokens(chars: int) -> int:
+    return max(1, (chars + 3) // 4)
 
 
 def build_context(job: dict, report: dict, limits: AgentLimits, now: datetime) -> ReasoningInput:
@@ -107,32 +148,72 @@ def build_context(job: dict, report: dict, limits: AgentLimits, now: datetime) -
     gaps = prior.get("inspect_evidence_gaps", {})
     if gaps.get("question"):
         facts["review_question"] = gaps["question"]
-    tools = catalog(level, limits.result_limit, limits.tool_seconds)
+    if gaps.get("gaps"):
+        facts["evidence_gaps"] = gaps["gaps"][:6]
+    tools = catalog(level, limits.result_limit, limits.tool_seconds, compact=True)
+    usage = job["usage"]
     remaining = {
-        key: max(0, getattr(limits, key) - job["usage"].get(key, 0))
+        key: max(0, getattr(limits, key) - usage.get(key, 0))
         for key in ("steps", "model_calls", "tool_calls", "input_units", "output_total")
     }
+    remaining["total_tokens"] = max(0, limits.total_tokens - usage.get("actual_total_tokens", 0))
     remaining["seconds"] = max(
         0, int((datetime.fromisoformat(job["deadline"]) - now).total_seconds())
     )
     output = min(limits.output_tokens, remaining["output_total"])
+    if remaining["total_tokens"] > 0:
+        output = min(output, remaining["total_tokens"])
+    base_serialized = canonical((tools, facts, remaining))
+    base_bytes = len(base_serialized.encode()) + _INSTRUCTIONS_OVERHEAD_CHARS
+    base_chars = len(base_serialized) + _INSTRUCTIONS_OVERHEAD_CHARS
+    max_prompt_bytes = min(limits.context_bytes, limits.context_tokens * 4)
     results = []
-    consumed = len(canonical((tools, facts, remaining)).encode()) + 1200
-    for result in reversed(job["results"]):
-        size = len(canonical(result).encode())
-        if consumed + size <= limits.context_bytes:
-            results.append(result)
-            consumed += size
+    consumed_bytes = base_bytes
+    consumed_chars = base_chars
+    for raw_result in reversed(job["results"][-3:]):
+        compact_entry = {
+            "tool": raw_result.get("tool"),
+            "ok": raw_result.get("ok"),
+            "data": compact_tool_result(
+                str(raw_result.get("tool", "")), raw_result.get("data", {})
+            ),
+            "evidence_ids": raw_result.get("evidence_ids", []),
+        }
+        if raw_result.get("reason"):
+            compact_entry["reason"] = raw_result["reason"]
+        if raw_result.get("call_id"):
+            compact_entry["call_id"] = raw_result["call_id"]
+        if raw_result.get("arguments") is not None:
+            compact_entry["arguments"] = raw_result["arguments"]
+        encoded = canonical(compact_entry)
+        entry_bytes = len(encoded.encode())
+        if consumed_bytes + entry_bytes <= max_prompt_bytes:
+            results.append(compact_entry)
+            consumed_bytes += entry_bytes
+            consumed_chars += len(encoded)
+    truncated = len(results) != len(job["results"])
+    est_tokens = estimate_tokens(consumed_chars)
+    compaction = {
+        "total_results": len(job["results"]),
+        "included_results": len(results),
+        "omitted_results": len(job["results"]) - len(results),
+        "truncated": truncated,
+        "request_bytes": consumed_bytes,
+        "request_chars": consumed_chars,
+        "estimated_input_tokens": est_tokens,
+    }
     return ReasoningInput(
         job["id"],
-        job["usage"]["steps"] + 1,
+        usage["steps"] + 1,
         level,
         tools,
         facts,
         tuple(reversed(results)),
         remaining,
-        len(results) != len(job["results"]),
+        truncated,
         output,
+        estimated_input_tokens=est_tokens,
+        compaction=compaction,
     )
 
 
@@ -148,6 +229,7 @@ class AgentRuntime:
         limits: AgentLimits,
         autonomy: AutonomyLevel,
         automatic: tuple[str, ...],
+        rate_limits: ProviderRateLimits | None = None,
     ) -> None:
         self.store = store
         self.investigations = investigations
@@ -158,6 +240,7 @@ class AgentRuntime:
         self.limits = limits
         self.autonomy = autonomy
         self.automatic = automatic
+        self.rate_limits = rate_limits or ProviderRateLimits()
 
     async def start(self, incident: str, actor: str, dry_run: bool = False) -> dict:
         controls = await self.store.controls(self.autonomy)
@@ -173,12 +256,31 @@ class AgentRuntime:
         return await self.store.enqueue(report, actor, self.limits, self.clock.now())
 
     async def providers(self) -> dict:
-        primary = self.reasoning.readiness()
-        previous = await self.store.provider_observation(primary["provider"], primary["model"])
+        primary = dict(self.reasoning.readiness())
+        provider_name = str(primary["provider"])
+        previous = await self.store.provider_observation(provider_name, primary.get("model"))
+        rate_summary = None
+        if provider_name in _EXTERNAL_PROVIDERS:
+            raw_rl = await self.store.rate_limit_state(provider_name)
+            rate_summary = summarize_rate_state(raw_rl, self.rate_limits, self.clock.now())
+            if primary["status"] == "configured":
+                if rate_summary["throttled"]:
+                    primary["status"] = "rate_limited"
+                elif previous:
+                    obs = previous.get("status")
+                    primary["status"] = {
+                        "available": "operational",
+                        "authentication_failure": "authentication_failure",
+                        "rate_limited": "rate_limited",
+                        "model_unavailable": "unavailable",
+                        "timeout": "unavailable",
+                        "unavailable": "unavailable",
+                    }.get(obs or "", "configured")
         return {
             "primary": primary,
             "last_observed": previous,
             "fallback": self.fallback.readiness() if self.fallback else None,
+            "rate_limit": rate_summary,
         }
 
     async def respond(
@@ -220,29 +322,12 @@ class AgentRuntime:
             )
             return
         limits = AgentLimits(**job["limits"])
-        context = build_context(job, report, limits, self.clock.now())
+        now = self.clock.now()
+        context = build_context(job, report, limits, now)
         serialized = canonical(asdict(context)).encode()
-        input_units = len(serialized) + 1200
-        if (
-            context.remaining["seconds"] <= 0
-            or input_units > limits.context_bytes
-            or context.output_tokens < 1
-        ):
-            await self.store.finish(
-                job,
-                {"reason": "wall_or_context_or_output_budget"},
-                AgentState.EXHAUSTED,
-                self.clock.now(),
-            )
-            return
-        reservation = await self.store.reserve(
-            job, self.clock.now(), model_cost=(input_units, context.output_tokens)
-        )
-        if reservation:
-            await self.store.finish(
-                job, {"reason": reservation}, AgentState.EXHAUSTED, self.clock.now()
-            )
-            return
+        request_bytes = len(serialized) + _INSTRUCTIONS_OVERHEAD_CHARS
+        request_chars = len(serialized.decode("utf-8")) + _INSTRUCTIONS_OVERHEAD_CHARS
+        est_input_tokens = context.estimated_input_tokens or estimate_tokens(request_chars)
         provider = self.fallback if job.get("using_fallback") else self.reasoning
         if provider is None:
             await self.store.finish(
@@ -250,13 +335,102 @@ class AgentRuntime:
             )
             return
         readiness = provider.readiness()
+        provider_name = str(readiness["provider"])
+        is_external = provider_name in _EXTERNAL_PROVIDERS
+        if (
+            context.remaining["seconds"] <= 0
+            or request_bytes > limits.context_bytes
+            or (is_external and est_input_tokens > limits.context_tokens)
+            or (is_external and context.remaining["total_tokens"] < 1)
+            or context.output_tokens < 1
+        ):
+            await self.store.finish(
+                job,
+                {
+                    "reason": "wall_or_context_or_output_budget",
+                    "request_bytes": request_bytes,
+                    "estimated_input_tokens": est_input_tokens,
+                },
+                AgentState.EXHAUSTED,
+                self.clock.now(),
+            )
+            return
+        estimated_call_tokens = est_input_tokens + context.output_tokens
+        if is_external:
+            wait_seconds, rl_reason = await self.store.reserve_rate_limit(
+                provider_name, self.rate_limits, estimated_call_tokens, now
+            )
+            if wait_seconds is not None:
+                throttles = job["usage"].get("rate_limited_events", 0)
+                if wait_seconds <= min(62.0, max(0.0, context.remaining["seconds"] - 5.0)) and (
+                    throttles < 4
+                ):
+                    await self.store.finish(
+                        job,
+                        {
+                            "step": context.step,
+                            "provider": provider_name,
+                            "model": readiness.get("model"),
+                            "provider_status": "rate_limited",
+                            "reason": rl_reason or "rate_limited",
+                            "throttled": True,
+                            "retry_after_seconds": wait_seconds,
+                            "estimated_input_tokens": est_input_tokens,
+                            "duration_ms": int((time.monotonic() - started) * 1000),
+                        },
+                        AgentState.RUNNING,
+                        self.clock.now(),
+                        next_run_at=self.clock.now() + timedelta(seconds=wait_seconds),
+                    )
+                    return
+                fallback_flag = bool(self.fallback and not job.get("using_fallback"))
+                await self.store.finish(
+                    job,
+                    {
+                        "step": context.step,
+                        "provider": provider_name,
+                        "model": readiness.get("model"),
+                        "provider_status": "rate_limited",
+                        "reason": rl_reason or "rate_limited",
+                        "throttled": True,
+                        "retry_after_seconds": wait_seconds,
+                        "fallback": fallback_flag,
+                        "duration_ms": int((time.monotonic() - started) * 1000),
+                    },
+                    AgentState.RUNNING if fallback_flag else AgentState.DEGRADED,
+                    self.clock.now(),
+                )
+                return
+        reservation = await self.store.reserve(
+            job, self.clock.now(), model_cost=(request_bytes, context.output_tokens)
+        )
+        if reservation:
+            await self.store.finish(
+                job, {"reason": reservation}, AgentState.EXHAUSTED, self.clock.now()
+            )
+            return
         model_start = time.monotonic()
         try:
             async with asyncio.timeout(min(context.remaining["seconds"], limits.model_seconds)):
                 reply = await provider.decide(context)
         except TimeoutError:
-            reply = ReasoningReply(str(readiness["provider"]), readiness["model"], "timeout")
-        event = {
+            reply = ReasoningReply(provider_name, readiness.get("model"), "timeout")
+        actual_total = (
+            (reply.input_tokens + reply.output_tokens)
+            if reply.input_tokens is not None and reply.output_tokens is not None
+            else None
+        )
+        if is_external:
+            await self.store.reconcile_rate_limit(
+                provider_name,
+                estimated_call_tokens,
+                actual_total,
+                reply.rate_limit,
+                reply.retry_after_seconds,
+                reply.status == "rate_limited",
+                self.clock.now(),
+            )
+        event: dict[str, Any] = {
             "input_digest": fingerprint(asdict(context)),
             "step": context.step,
             "provider": reply.provider,
@@ -264,29 +438,59 @@ class AgentRuntime:
             "provider_status": reply.status,
             "input_tokens": reply.input_tokens,
             "output_tokens": reply.output_tokens,
+            "reasoning_tokens": reply.reasoning_tokens,
+            "total_tokens": actual_total,
+            "estimated_input_tokens": est_input_tokens if is_external else 0,
+            "reserved_output_tokens": context.output_tokens if is_external else 0,
+            "request_bytes": request_bytes,
+            "request_chars": request_chars,
             "context_truncated": context.truncated,
+            "compaction": context.compaction,
             "autonomy": context.autonomy.value,
             "model_ms": int((time.monotonic() - model_start) * 1000),
         }
+        if reply.rate_limit:
+            event["rate_limit"] = reply.rate_limit
+        if reply.retry_after_seconds is not None:
+            event["retry_after_seconds"] = reply.retry_after_seconds
+        if reply.error_detail:
+            event["error_detail"] = reply.error_detail
         outcome = AgentState.RUNNING
-        if reply.status in _DEGRADED:
+        next_run_at: datetime | None = None
+        if reply.status == "rate_limited":
+            wait = reply.retry_after_seconds if reply.retry_after_seconds else 5.0
+            throttles = job["usage"].get("rate_limited_events", 0)
+            event["throttled"] = True
+            if wait <= min(62.0, max(0.0, context.remaining["seconds"] - 5.0)) and throttles < 4:
+                event["reason"] = "rate_limited"
+                next_run_at = self.clock.now() + timedelta(seconds=wait)
+                outcome = AgentState.RUNNING
+            else:
+                event.update(
+                    reason="rate_limited",
+                    fallback=bool(self.fallback and not job.get("using_fallback")),
+                )
+                outcome = AgentState.RUNNING if event["fallback"] else AgentState.DEGRADED
+        elif reply.status in _DEGRADED:
             event.update(
                 reason=reply.status, fallback=bool(self.fallback and not job.get("using_fallback"))
             )
             outcome = AgentState.RUNNING if event["fallback"] else AgentState.DEGRADED
         elif reply.call is None or reply.status != "available":
             event.update(reason="invalid_model_response", rejected=True)
-        elif (reply.input_tokens is not None and reply.input_tokens > input_units) or (
+        elif (reply.input_tokens is not None and reply.input_tokens > request_bytes) or (
             reply.output_tokens is not None and reply.output_tokens > context.output_tokens
         ):
             event.update(reason="provider_usage_exceeded_reservation", rejected=True)
             outcome = AgentState.EXHAUSTED
         else:
+            if reply.call.call_id:
+                event["call_id"] = reply.call.call_id
             tool_start = time.monotonic()
             outcome = await self._tool(job, report, limits, context, reply, event)
             event["tool_ms"] = int((time.monotonic() - tool_start) * 1000)
         event["duration_ms"] = int((time.monotonic() - started) * 1000)
-        await self.store.finish(job, event, outcome, self.clock.now())
+        await self.store.finish(job, event, outcome, self.clock.now(), next_run_at=next_run_at)
         logger.info(
             "agent session=%s incident=%s step=%s provider=%s outcome=%s",
             job["id"],

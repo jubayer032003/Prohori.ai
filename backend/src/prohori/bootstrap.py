@@ -8,7 +8,13 @@ from prohori.adapters.persistence.investigation import SqlInvestigationStore
 from prohori.adapters.persistence.investigation_evidence import SqlInvestigationEvidence
 from prohori.adapters.persistence.monitoring import LocalInbox, SqlMonitoringStore
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
-from prohori.adapters.reasoning.providers import FaultReasoning, OpenAIReasoning, RulesReasoning
+from prohori.adapters.reasoning.providers import (
+    FaultReasoning,
+    GroqReasoning,
+    OpenAIReasoning,
+    RulesReasoning,
+)
+from prohori.adapters.reasoning.rate_limit import ProviderRateLimits
 from prohori.adapters.telemetry.client import TelemetryGateway
 from prohori.adapters.telemetry.observations import LokiObservationSource
 from prohori.adapters.telemetry.ports import build_query_adapters
@@ -61,16 +67,14 @@ def build_container(
     reliability_store = SqlReliabilityStore(resolved_database)
     reliability = ReliabilityService(reliability_store, clock, resolved.slo)
     incident_command = StartInvestigation(reliability_store, clock)
+    investigation_evidence = SqlInvestigationEvidence(
+        resolved_database, telemetry, Path(resolved.fixture_root) / "changes"
+    )
     investigations = InvestigateIncident(
         SqlInvestigationStore(resolved_database),
         reliability_store,
         incident_command,
-        CorrelateInvestigation(
-            SqlInvestigationEvidence(
-                resolved_database, telemetry, Path(resolved.fixture_root) / "changes"
-            ),
-            clock,
-        ),
+        CorrelateInvestigation(investigation_evidence, clock),
         clock,
         InvestigationBudget(
             resolved.investigation_services,
@@ -95,11 +99,20 @@ def build_container(
     )
     rules = RulesReasoning()
     reasoning = rules
-    if resolved.reasoning_provider == "openai":
+    if resolved.reasoning_provider == "groq":
+        reasoning = GroqReasoning(
+            resolved.llm_model or "openai/gpt-oss-120b",
+            resolved.groq_api_key.get_secret_value() if resolved.groq_api_key else "",
+            resolved.runtime_limits.model_seconds,
+            base_url=resolved.llm_base_url or None,
+            reasoning_effort=resolved.llm_reasoning_effort,
+        )
+    elif resolved.reasoning_provider == "openai":
         reasoning = OpenAIReasoning(
             resolved.llm_model,
             resolved.llm_api_key.get_secret_value() if resolved.llm_api_key else "",
             resolved.runtime_limits.model_seconds,
+            base_url=resolved.llm_base_url or None,
         )
     elif resolved.reasoning_provider == "fault":
         if resolved.environment != "development":
@@ -111,13 +124,19 @@ def build_container(
     agent = AgentRuntime(
         SqlAgentStore(resolved_database),
         investigations,
-        InvestigationTools(reliability_store),
+        InvestigationTools(reliability_store, investigation_evidence),
         reasoning,
-        rules if resolved.reasoning_fallback and reasoning is not rules else None,
+        rules if resolved.fallback_enabled and reasoning is not rules else None,
         clock,
         resolved.runtime_limits,
         resolved.autonomy_level,
         tuple(resolved.agent_auto_severities),
+        ProviderRateLimits(
+            rpm=resolved.groq_rpm,
+            rpd=resolved.groq_rpd,
+            tpm=resolved.groq_tpm,
+            tpd=resolved.groq_tpd,
+        ),
     )
     return Container(
         settings=resolved,

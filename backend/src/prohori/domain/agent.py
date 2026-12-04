@@ -47,6 +47,8 @@ class AgentLimits:
     result_limit: int = 12
     concurrent: int = 2
     review_seconds: int = 900
+    context_tokens: int = 5_000
+    total_tokens: int = 12_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,12 +62,15 @@ class ReasoningInput:
     remaining: dict[str, int]
     truncated: bool
     output_tokens: int
+    estimated_input_tokens: int = 0
+    compaction: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ToolRequest:
     name: str
     arguments: dict[str, Any]
+    call_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +81,10 @@ class ReasoningReply:
     call: ToolRequest | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    rate_limit: dict[str, Any] | None = None
+    retry_after_seconds: float | None = None
+    error_detail: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

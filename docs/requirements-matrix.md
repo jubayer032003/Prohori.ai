@@ -19,7 +19,7 @@ remains tracked in [deferred acceptance](deferred-acceptance.md).
 | R12 | Cause removed and symptom resolved, separately, with hold | Verify stage | 9 | Partial: typed result/config |
 | R13 | Platform self-observability, own SLO and dead-man switch | OTel instrumentation, alerts | 10 | Partial: API/Collector metrics and health; own SLO/dead-man alert pending |
 | R14 | Calibration, post-incident review and correction reuse | attribution review, Learn stage | 11 | partial: operator review history and versioned corrections; calibration and reuse open |
-| R15 | Bounded typed-tool agent with human checkpoints and trajectory | `application/agent`, Reasoning port | 5 | partial: durable loop, typed tool registry, control policy, approvals and OpenAI transport. Credentialed model acceptance is open. |
+| R15 | Bounded typed-tool agent with human checkpoints and trajectory | `application/agent`, Reasoning port | 5.1 | partial: durable loop, typed tool registry, Groq Cloud (`openai/gpt-oss-120b`) live verification, OpenAI transport, shared rate limiting, request-driven evidence refresh, control policy and human checkpoints. Official organizer fixture acceptance remains open. |
 | R16 | Input/tool/output/policy/budget guardrails outside model | `application/agent/tools.py`, `domain/guardrails` | 6–8 | partial: independent agent gateway and development Q/R cases. Complete remediation safety chain and organizer acceptance are open. |
 | R17 | 2+ APIs behind local load balancer, separate worker, shared state | compose/HAProxy/deployment | 10 | Partial: verified shared store, API and separate worker; multi-instance HAProxy pending |
 

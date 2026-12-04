@@ -14,6 +14,8 @@ PROHORI.AI investigates service incidents in the fictional Kolapata Pay mesh. Th
 - Real Collector, Prometheus, Loki and Tempo with OTLP replay and bounded live queries.
 - Validated fixture provenance, durable checkpoints, exact correlation and explicit evidence gaps.
 - Durable investigations, four-source change coverage, structured configuration diffs, ranked causes and explicit abstention.
+- Bounded custom Python agent runtime with typed tool execution gateway, independent authorization, human checkpoints, and durable execution trajectories.
+- Groq Cloud (`openai/gpt-oss-120b`) OpenAI-compatible LLM integration with free-tier token optimization, progressive evidence disclosure, shared rate limiting, and deterministic rules fallback.
 - Architecture, unit, contract and opt-in PostgreSQL integration tests.
 
 See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status.
@@ -34,11 +36,14 @@ replay `attribution-overflow` or `attribution-blind-spot`, set the minimum to 10
 evaluation before selecting the resulting incident. See [Attribution engine](docs/attribution-engine.md)
 and [Phase 4 verification](docs/verification/phase-4-validation.md).
 
-Use **AI Agent** to follow bounded investigation sessions and review their proposals. Rules reasoning
-works locally. For OpenAI, set `PROHORI_REASONING_PROVIDER=openai`, `PROHORI_LLM_MODEL` and a private
-`OPENAI_API_KEY` before starting the backend and worker. Configure a private
-`PROHORI_INVESTIGATION_DEMO_TOKEN` for the development operator controls. See [Agent operations](docs/agent-operations.md)
-and [Phase 5 verification](docs/verification/phase-5-validation.md).
+Use **AI Agent** to follow bounded investigation sessions and review their proposals. Groq Cloud
+(`REASONING_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-120b`, private `GROQ_API_KEY`) powers live
+multi-step tool-calling investigations with deterministic `rules` fallback. Rules reasoning also
+works offline without credentials, and OpenAI (`PROHORI_REASONING_PROVIDER=openai`, `OPENAI_API_KEY`)
+remains supported. Configure a private `PROHORI_INVESTIGATION_DEMO_TOKEN` for the development
+operator controls. See [Reasoning providers](docs/reasoning-providers.md),
+[Agent operations](docs/agent-operations.md), and
+[Phase 5.1 Groq validation](docs/verification/phase-5.1-groq-validation.md).
 
 ## Docker setup
 

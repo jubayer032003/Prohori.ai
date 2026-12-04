@@ -1,19 +1,30 @@
 # Agent operations
 
-Upgrade Alembic to `20261204_0007`, then run the backend, worker and frontend. Open **AI Agent**,
-enter the private demo operator token, select a detected incident and start an investigation.
-One agent session is attached to the initial persisted investigation. Set
-`PROHORI_AGENT_AUTO_SEVERITIES=["SEV-1"]` to queue qualifying operator-notifiable live incidents.
-Leave that list empty for manual starts. New sessions use persisted autonomy, initially L0 by default.
+Upgrade Alembic to `20261204_0007`, configure `.env`, and run the backend, worker and frontend.
+Open **AI Agent**, enter the private demo operator token, select a detected incident and start an
+investigation. New sessions use persisted autonomy, initially L0 by default.
 
-Session history shows model-call reservations, validated arguments, results, evidence references and
-refusals. `GET /metrics` includes agent session counts and aggregate reservations, failures, review
-timeouts and duration totals. The records use no per-incident Prometheus labels. The agent panel
-shows provider configuration and the latest observed call. Provider selection and credentials are
-configured server-side.
+## Provider configuration
 
-At a checkpoint, review or reject the proposal, select a supported attribution correction, or ask
-for more evidence. Reviews are versioned and authenticated. Agent approval records the agent
-proposal disposition. The existing attribution console owns incident lifecycle confirmation.
-Emergency stop pauses a claimed session at the next checked boundary. Explicit retry after a paused
-or exhausted session and material-evidence reinvestigation remain follow-up work.
+- **Groq Cloud (recommended for live LLM)**: Set `REASONING_PROVIDER=groq`, `GROQ_API_KEY`
+  (private), `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/gpt-oss-120b`,
+  `LLM_REASONING_EFFORT=low`, and `LLM_FALLBACK_PROVIDER=rules`.
+- **Rules (offline / deterministic)**: Set `PROHORI_REASONING_PROVIDER=rules`.
+- **OpenAI (optional)**: Set `PROHORI_REASONING_PROVIDER=openai`, `PROHORI_LLM_MODEL`, and
+  `OPENAI_API_KEY`.
+- **Automatic queuing**: Set `PROHORI_AGENT_AUTO_SEVERITIES=["SEV-1"]` to queue qualifying
+  operator-notifiable live incidents; leave empty for manual starts.
+
+## Observability and controls
+
+Session history shows model-call reservations, provider/model identity, actual vs. estimated token
+usage, compaction metadata, validated arguments, results, evidence references, rate-limit backoffs,
+and refusals. `GET /metrics` exposes aggregate agent counters (`model_calls_total`,
+`tool_calls_total`, `rate_limited_total`, `context_compactions_total`, `fallbacks_total`,
+`reported_input_tokens_total`, `reported_output_tokens_total`, `reported_reasoning_tokens_total`,
+`reported_total_tokens_total`, `estimated_input_tokens_total`, and duration totals) with no
+high-cardinality incident or session labels.
+
+At a checkpoint, approve or reject the proposal, select a supported attribution correction, or ask
+for more evidence. Reviews are versioned and authenticated. Emergency stop pauses a claimed session
+at the next checked boundary and immediately enforces effective L0.

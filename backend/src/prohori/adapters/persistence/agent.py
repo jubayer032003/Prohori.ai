@@ -14,6 +14,12 @@ from prohori.adapters.persistence.models import (
     InvestigationRow,
 )
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
+from prohori.adapters.reasoning.rate_limit import (
+    ProviderRateLimits,
+    check_and_reserve,
+    empty_rate_state,
+    reconcile_usage,
+)
 from prohori.application.agent.tools import ToolRefusal, fingerprint, sanitize
 from prohori.domain.agent import AgentLimits, AgentState, OperatorDecision, effective_level
 from prohori.domain.exceptions import InvalidTransition
@@ -36,7 +42,17 @@ def public(row: AgentSessionRow) -> dict:
         "deadline": row.deadline.isoformat() if row.deadline else None,
         **{
             name: row.data.get(name)
-            for name in ("limits", "usage", "checkpoint", "reason", "autonomy", "using_fallback")
+            for name in (
+                "limits",
+                "usage",
+                "checkpoint",
+                "reason",
+                "autonomy",
+                "using_fallback",
+                "provider",
+                "model",
+                "next_run_at",
+            )
         },
     }
 
@@ -134,12 +150,22 @@ class SqlAgentStore:
                         "input_units": 0,
                         "output_total": 0,
                         "errors": 0,
+                        "estimated_input_tokens": 0,
+                        "reserved_output_tokens": 0,
+                        "actual_input_tokens": 0,
+                        "actual_output_tokens": 0,
+                        "actual_reasoning_tokens": 0,
+                        "actual_total_tokens": 0,
+                        "rate_limited_events": 0,
                     },
                     "results": [],
                     "observed": [],
                     "invocations": {},
                     "fingerprints": {},
                     "using_fallback": False,
+                    "provider": None,
+                    "model": None,
+                    "next_run_at": None,
                 },
             )
             session.add(row)
@@ -203,9 +229,80 @@ class SqlAgentStore:
                 statement = statement.where(EventStoreRow.payload["model"].astext == model)
             row = await session.scalar(statement.order_by(EventStoreRow.sequence.desc()).limit(1))
             return (
-                {"status": row.payload.get("provider_status"), "at": row.occurred_at.isoformat()}
+                {
+                    "status": row.payload.get("provider_status"),
+                    "at": row.occurred_at.isoformat(),
+                    "model": row.payload.get("model"),
+                    "input_tokens": row.payload.get("input_tokens"),
+                    "output_tokens": row.payload.get("output_tokens"),
+                    "reasoning_tokens": row.payload.get("reasoning_tokens"),
+                }
                 if row
                 else None
+            )
+
+    @staticmethod
+    def _rate_key(provider: str) -> str:
+        return f"rl:{provider[:16]}"
+
+    async def rate_limit_state(self, provider: str) -> dict | None:
+        async with self.database.session() as session:
+            row = await session.get(AgentControlRow, self._rate_key(provider))
+            return dict(row.data) if row else None
+
+    async def reserve_rate_limit(
+        self,
+        provider: str,
+        limits: ProviderRateLimits,
+        estimated_tokens: int,
+        now: datetime,
+    ) -> tuple[float | None, str | None]:
+        key = self._rate_key(provider)
+        async with self.database.session() as session, session.begin():
+            row = await session.get(AgentControlRow, key, with_for_update=True)
+            if row is None:
+                await session.execute(
+                    insert(AgentControlRow)
+                    .values(id=key, version=0, data=empty_rate_state(now))
+                    .on_conflict_do_nothing()
+                )
+                row = await session.get(AgentControlRow, key, with_for_update=True)
+            updated, wait_seconds, reason = check_and_reserve(
+                row.data, limits, estimated_tokens, now
+            )
+            row.version += 1
+            row.data = updated
+            return wait_seconds, reason
+
+    async def reconcile_rate_limit(
+        self,
+        provider: str,
+        estimated_tokens: int,
+        actual_tokens: int | None,
+        rate_limit_headers: dict | None,
+        retry_after_seconds: float | None,
+        was_rate_limited: bool,
+        now: datetime,
+    ) -> None:
+        key = self._rate_key(provider)
+        async with self.database.session() as session, session.begin():
+            row = await session.get(AgentControlRow, key, with_for_update=True)
+            if row is None:
+                await session.execute(
+                    insert(AgentControlRow)
+                    .values(id=key, version=0, data=empty_rate_state(now))
+                    .on_conflict_do_nothing()
+                )
+                row = await session.get(AgentControlRow, key, with_for_update=True)
+            row.version += 1
+            row.data = reconcile_usage(
+                row.data,
+                estimated_tokens,
+                actual_tokens,
+                rate_limit_headers,
+                retry_after_seconds,
+                was_rate_limited,
+                now,
             )
 
     async def metrics(self) -> dict[str, int]:
@@ -236,6 +333,17 @@ class SqlAgentStore:
                             & (EventStoreRow.event_type == "agent_step")
                         ),
                         func.count().filter(EventStoreRow.event_type == "agent_checkpoint_expired"),
+                        func.count().filter(
+                            (EventStoreRow.event_type == "agent_step")
+                            & (
+                                (payload["provider_status"].astext == "rate_limited")
+                                | payload["throttled"].as_boolean().is_(True)
+                            )
+                        ),
+                        func.count().filter(
+                            (EventStoreRow.event_type == "agent_step")
+                            & payload["context_truncated"].as_boolean().is_(True)
+                        ),
                         *[
                             func.coalesce(
                                 func.sum(cast(payload[key].astext, Integer)).filter(
@@ -246,6 +354,9 @@ class SqlAgentStore:
                             for key in (
                                 "input_tokens",
                                 "output_tokens",
+                                "reasoning_tokens",
+                                "total_tokens",
+                                "estimated_input_tokens",
                                 "duration_ms",
                                 "model_ms",
                                 "tool_ms",
@@ -276,8 +387,13 @@ class SqlAgentStore:
             "budget_exhaustions_total",
             "checkpoints_total",
             "checkpoint_timeouts_total",
+            "rate_limited_total",
+            "context_compactions_total",
             "reported_input_tokens_total",
             "reported_output_tokens_total",
+            "reported_reasoning_tokens_total",
+            "reported_total_tokens_total",
+            "estimated_input_tokens_total",
             "execution_milliseconds_total",
             "model_milliseconds_total",
             "tool_milliseconds_total",
@@ -337,6 +453,10 @@ class SqlAgentStore:
                     AgentSessionRow.state.in_(_ACTIVE),
                     InvestigationRow.status.not_in(("running", "queued")),
                     or_(AgentSessionRow.lease_until.is_(None), AgentSessionRow.lease_until <= now),
+                    or_(
+                        AgentSessionRow.data["next_run_at"].astext.is_(None),
+                        AgentSessionRow.data["next_run_at"].astext <= now.isoformat(),
+                    ),
                 )
                 .order_by(AgentSessionRow.created_at, AgentSessionRow.id)
                 .limit(1)
@@ -415,7 +535,7 @@ class SqlAgentStore:
             self._event(session, row, kind, now, payload)
             return None
 
-    async def finish(self, job, event, outcome, now):
+    async def finish(self, job, event, outcome, now, *, next_run_at=None):
         async with self.database.session() as session, session.begin():
             control = await session.get(AgentControlRow, _CONTROL, with_for_update=True)
             row = await session.get(AgentSessionRow, job["id"], with_for_update=True)
@@ -424,6 +544,7 @@ class SqlAgentStore:
             policy = AgentLimits(**row.data["limits"])
             if control.data["stopped"] or control.version != job["epoch"]:
                 outcome = AgentState.PAUSED
+                next_run_at = None
                 event = {
                     key: event[key]
                     for key in ("step", "provider", "model", "provider_status", "duration_ms")
@@ -435,10 +556,35 @@ class SqlAgentStore:
                 )
             elif now >= row.deadline or now >= row.lease_until:
                 outcome = AgentState.EXHAUSTED
+                next_run_at = None
                 event.pop("result", None)
                 event.pop("evidence_ids", None)
                 event.update(reason="wall_time_budget", rejected=True)
             usage = dict(row.data["usage"])
+            for field in (
+                "estimated_input_tokens",
+                "reserved_output_tokens",
+                "actual_input_tokens",
+                "actual_output_tokens",
+                "actual_reasoning_tokens",
+                "actual_total_tokens",
+                "rate_limited_events",
+            ):
+                usage.setdefault(field, 0)
+            if isinstance(event.get("estimated_input_tokens"), int):
+                usage["estimated_input_tokens"] += event["estimated_input_tokens"]
+            if isinstance(event.get("reserved_output_tokens"), int):
+                usage["reserved_output_tokens"] += event["reserved_output_tokens"]
+            if isinstance(event.get("input_tokens"), int):
+                usage["actual_input_tokens"] += event["input_tokens"]
+            if isinstance(event.get("output_tokens"), int):
+                usage["actual_output_tokens"] += event["output_tokens"]
+            if isinstance(event.get("reasoning_tokens"), int):
+                usage["actual_reasoning_tokens"] += event["reasoning_tokens"]
+            if isinstance(event.get("total_tokens"), int):
+                usage["actual_total_tokens"] += event["total_tokens"]
+            if event.get("throttled"):
+                usage["rate_limited_events"] += 1
             if event.get("rejected"):
                 usage["errors"] += 1
                 if usage["errors"] >= policy.errors and outcome == AgentState.RUNNING:
@@ -449,6 +595,9 @@ class SqlAgentStore:
                 "usage": usage,
                 "reason": event.get("reason"),
                 "using_fallback": row.data["using_fallback"] or event.get("fallback", False),
+                "provider": event.get("provider") or row.data.get("provider"),
+                "model": event.get("model") if "model" in event else row.data.get("model"),
+                "next_run_at": next_run_at.isoformat() if next_run_at else None,
             }
             if "tool" in event:
                 result = {
@@ -457,6 +606,8 @@ class SqlAgentStore:
                     "data": event.get("result", {}),
                     "evidence_ids": list(event.get("evidence_ids", ())),
                     "reason": event.get("reason"),
+                    "call_id": event.get("call_id"),
+                    "arguments": event.get("arguments"),
                 }
                 row.data = row.data | {
                     "results": [*row.data["results"], result][-policy.steps :],

@@ -9,6 +9,8 @@ FORBIDDEN_PREFIXES = (
     "httpx",
     "requests",
     "openai",
+    "groq",
+    "google",
     "opentelemetry",
     "git",
     "kubernetes",

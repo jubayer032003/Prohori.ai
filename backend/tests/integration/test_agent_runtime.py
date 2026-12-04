@@ -21,7 +21,12 @@ from prohori.adapters.persistence.models import (
     ServiceRow,
 )
 from prohori.adapters.persistence.reliability_models import EvaluationRow
-from prohori.adapters.reasoning.providers import FaultReasoning, OpenAIReasoning, RulesReasoning
+from prohori.adapters.reasoning.providers import (
+    FaultReasoning,
+    GroqReasoning,
+    OpenAIReasoning,
+    RulesReasoning,
+)
 from prohori.bootstrap import build_container
 from prohori.config import Settings
 from prohori.domain.agent import AgentState, OperatorDecision, ReasoningReply, ToolRequest
@@ -47,7 +52,11 @@ class Clock:
 async def run(request):
     clock = Clock()
     container = build_container(
-        Settings(database_url=os.environ["TEST_DATABASE_URL"], agent_limits={"model_seconds": 1})
+        Settings(
+            database_url=os.environ["TEST_DATABASE_URL"],
+            reasoning_provider="rules",
+            agent_limits={"model_seconds": 1},
+        )
     )
     agent = container.agent
     agent.clock = clock
@@ -363,3 +372,78 @@ async def test_severity_policy_queues_persisted_detected_incident(run):
     assert (await advance(agent, identity))["state"] == AgentState.WAITING_FOR_REVIEW
     events = await agent.store.trajectory(identity, 100, 0)
     assert events[0]["kind"] == "agent_queued" and events[0]["actor"] == "agent-worker"
+
+
+async def test_groq_multiturn_rate_limit_backoff_and_actual_token_accounting(run):
+    agent, identity, ids, clock, _ = run
+    commands = [
+        "query_metrics",
+        "query_logs",
+        "search_traces",
+        "list_change_events",
+        "rank_candidate_causes",
+        "validate_attribution",
+        "propose_attribution",
+    ]
+    attempts = 0
+    step_idx = 0
+
+    def respond(request):
+        nonlocal attempts, step_idx
+        attempts += 1
+        if attempts == 2:
+            return httpx.Response(429, headers={"retry-after": "3"}, json={"error": "rate_limit"})
+        name = commands[step_idx]
+        args = (
+            {"id": "cause", "evidence_ids": ids}
+            if name in {"validate_attribution", "propose_attribution"}
+            else {}
+        )
+        step_idx += 1
+        return httpx.Response(
+            200,
+            headers={"x-ratelimit-remaining-tokens": "6000", "x-ratelimit-reset-tokens": "1s"},
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "tool_calls": [
+                                {
+                                    "id": f"fc_{step_idx}",
+                                    "type": "function",
+                                    "function": {"name": name, "arguments": json.dumps(args)},
+                                }
+                            ]
+                        },
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 300,
+                    "completion_tokens": 40,
+                    "completion_tokens_details": {"reasoning_tokens": 12},
+                },
+            },
+        )
+
+    agent.reasoning = GroqReasoning(
+        "openai/gpt-oss-120b", "gsk_mock_runtime_key_123456", 5, httpx.MockTransport(respond)
+    )
+    for _ in range(20):
+        await agent.work_once()
+        row = await agent.store.get(identity)
+        if row["state"] not in {"queued", "running"}:
+            break
+        if row.get("next_run_at"):
+            clock.time += timedelta(seconds=5)
+    assert row["state"] == AgentState.WAITING_FOR_REVIEW
+    assert row["provider"] == "groq" and row["model"] == "openai/gpt-oss-120b"
+    assert not row["using_fallback"]
+    assert row["usage"]["actual_input_tokens"] == 300 * len(commands)
+    assert row["usage"]["actual_output_tokens"] == 40 * len(commands)
+    assert row["usage"]["actual_reasoning_tokens"] == 12 * len(commands)
+    assert row["usage"]["actual_total_tokens"] == 340 * len(commands)
+    assert row["usage"]["rate_limited_events"] >= 1
+    providers_info = await agent.providers()
+    assert providers_info["primary"]["status"] == "operational"
+    assert providers_info["rate_limit"] is not None

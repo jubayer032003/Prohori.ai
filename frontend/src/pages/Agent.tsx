@@ -8,33 +8,98 @@ const control = "rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm 
 const button = "rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200 disabled:opacity-40";
 const label = (value: string) => value.replaceAll("_", " ");
 const time = (value: string) => new Date(value).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + " BST";
-const limits = ["steps", "model_calls", "tool_calls", "input_units", "output_total"];
 const autonomyLabels: [Autonomy, string][] = [["L0", "Observe"], ["L1", "Suggest"], ["L2", "Act with approval"], ["L3", "Act within guardrails"]];
 
+const providerStatusLabel: Record<string, string> = {
+  not_configured: "Not configured",
+  configured: "Configured (unverified)",
+  available: "Operational",
+  operational: "Operational",
+  rate_limited: "Rate limited",
+  authentication_failure: "Authentication failed",
+  unavailable: "Unavailable",
+  model_unavailable: "Unavailable",
+};
+
+function providerTone(status: string): string {
+  if (status === "operational" || status === "available") return "text-emerald-300";
+  if (status === "rate_limited" || status === "configured") return "text-amber-300";
+  return "text-red-300";
+}
+
+function sessionModeLabel(session: AgentSession, events: AgentEvent[]): string {
+  const providers = new Set(
+    events.filter((e) => e.kind === "agent_step" && e.provider).map((e) => e.provider!)
+  );
+  if (session.provider) providers.add(session.provider);
+  if (session.using_fallback) return "Rules-based fallback investigation";
+  if (providers.has("groq")) return "Groq-powered investigation";
+  if (providers.has("openai")) return "OpenAI-powered investigation";
+  if (providers.has("fault")) return "Fault-testing investigation";
+  if (providers.has("rules")) return "Rules-based investigation";
+  return "Queued investigation";
+}
+
 function Budget({ session, events }: { session: AgentSession; events: AgentEvent[] }) {
-  const measured = events.filter((event) => event.kind === "agent_step" && event.input_tokens != null && event.output_tokens != null);
-  const sum = measured.reduce((total, event) => total + event.input_tokens! + event.output_tokens!, 0);
+  const measured = events.filter(
+    (event) => event.kind === "agent_step" && event.input_tokens != null && event.output_tokens != null
+  );
+  const actualInput = session.usage.actual_input_tokens ?? measured.reduce((t, e) => t + (e.input_tokens ?? 0), 0);
+  const actualOutput = session.usage.actual_output_tokens ?? measured.reduce((t, e) => t + (e.output_tokens ?? 0), 0);
+  const actualReasoning = session.usage.actual_reasoning_tokens ?? measured.reduce((t, e) => t + (e.reasoning_tokens ?? 0), 0);
+  const actualTotal = session.usage.actual_total_tokens ?? actualInput + actualOutput;
+  const estInput = session.usage.estimated_input_tokens ?? 0;
+  const totalLimit = session.limits.total_tokens ?? 12000;
+  const remainingTokens = Math.max(0, totalLimit - actualTotal);
+  const hasRealLlm = measured.length > 0 || actualTotal > 0;
+  const bars: [string, number, number][] = [
+    ["Steps", session.usage.steps ?? 0, session.limits.steps ?? 12],
+    ["Model calls", session.usage.model_calls ?? 0, session.limits.model_calls ?? 12],
+    ["Tool calls", session.usage.tool_calls ?? 0, session.limits.tool_calls ?? 12],
+    ["Actual tokens", actualTotal, totalLimit],
+    ["Reserved out", session.usage.reserved_output_tokens ?? session.usage.output_total ?? 0, session.limits.output_total ?? 9600],
+  ];
   return <div className="rounded-lg border border-slate-800 p-4">
-    <h3 className="mb-3 font-medium text-white">Execution budget</h3>
-    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">{limits.map((item) => <div key={item}>
-      <p className="text-xs text-slate-400">{label(item)}</p>
-      <p className="text-sm tabular-nums text-white">{session.usage[item]} / {session.limits[item]}</p>
-      <progress className="h-1 w-full accent-emerald-400" value={session.usage[item]} max={session.limits[item]} />
+    <h3 className="mb-3 font-medium text-white">Execution budget &amp; token accounting</h3>
+    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">{bars.map(([title, used, max]) => <div key={title}>
+      <p className="text-xs text-slate-400">{title}</p>
+      <p className="text-sm tabular-nums text-white">{used.toLocaleString()} / {max.toLocaleString()}</p>
+      <progress className="h-1 w-full accent-emerald-400" value={Math.min(used, max)} max={Math.max(1, max)} />
     </div>)}</div>
-    <p className="mt-3 text-xs text-slate-400">Provider-reported tokens {measured.length ? sum : "Unavailable"} · Rejections {session.usage.errors} · {session.deadline ? `Deadline ${time(session.deadline)}` : "Waiting for investigation evidence"}</p>
+    <p className="mt-3 text-xs text-slate-400">
+      {hasRealLlm
+        ? `Provider tokens: ${actualInput.toLocaleString()} in + ${actualOutput.toLocaleString()} out${actualReasoning ? ` (${actualReasoning.toLocaleString()} reasoning)` : ""} = ${actualTotal.toLocaleString()} total · Remaining ${remainingTokens.toLocaleString()}`
+        : estInput > 0
+          ? `Estimated input tokens ${estInput.toLocaleString()} (no provider-reported tokens yet)`
+          : "No external LLM tokens (deterministic rules execution)"}
+      {" · "}Rejections {session.usage.errors ?? 0}
+      {(session.usage.rate_limited_events ?? 0) > 0 && ` · Throttled ${session.usage.rate_limited_events}×`}
+      {" · "}{session.deadline ? `Deadline ${time(session.deadline)}` : "Waiting for investigation evidence"}
+    </p>
+    {session.next_run_at && <p className="mt-1 text-xs text-amber-300">Rate-limit backoff active until {time(session.next_run_at)}</p>}
   </div>;
 }
 
 function Timeline({ events, incident }: { events: AgentEvent[]; incident: string }) {
   return <div className="space-y-2">
-    <h3 className="font-medium text-white">Execution history</h3>
+    <h3 className="font-medium text-white">Execution trajectory</h3>
     {events.map((event) => <details key={event.version} className="rounded border border-slate-800 p-3">
       <summary className="cursor-pointer text-sm text-white">
         <span className="mr-2 text-slate-400">{event.step ? `Step ${event.step}` : `Event ${event.version}`}</span>
-        {label(event.tool ?? event.kind)} {event.reason && <span className="ml-2 text-amber-200">{label(event.reason)}</span>}
+        {label(event.tool ?? event.kind)}
+        {event.provider && <span className="ml-2 text-xs text-slate-400">[{event.provider}{event.model ? `/${event.model}` : ""}]</span>}
+        {event.total_tokens != null && <span className="ml-2 text-xs text-emerald-300">{event.input_tokens} in / {event.output_tokens} out</span>}
+        {event.throttled && <span className="ml-2 text-xs text-amber-300">Throttled{event.retry_after_seconds ? ` (${event.retry_after_seconds}s)` : ""}</span>}
+        {event.fallback && <span className="ml-2 text-xs text-amber-300">Fallback activated</span>}
+        {event.reason && <span className="ml-2 text-amber-200">{label(event.reason)}</span>}
         {event.suspicious_evidence && <span className="ml-2 text-amber-300">Suspicious evidence content</span>}
       </summary>
-      <p className="mt-2 text-xs text-slate-400">{time(event.at)} {event.provider && `· ${event.provider} · ${label(event.provider_status ?? "unknown")}`} {event.duration_ms != null && `· ${event.duration_ms} ms`}</p>
+      <p className="mt-2 text-xs text-slate-400">
+        {time(event.at)}
+        {event.provider && ` · ${event.provider} · ${label(event.provider_status ?? "unknown")}`}
+        {event.duration_ms != null && ` · ${event.duration_ms} ms`}
+        {event.compaction && ` · Context ${event.compaction.included_results}/${event.compaction.total_results} results (~${event.compaction.estimated_input_tokens} est. tokens)`}
+      </p>
       {event.arguments && <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-slate-950 p-2 text-xs">{JSON.stringify(event.arguments, null, 2)}</pre>}
       {event.result && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-slate-950 p-2 text-xs">{JSON.stringify(event.result, null, 2)}</pre>}
       {!!event.evidence_ids?.length && <a className="mt-2 block text-xs text-sky-300 underline" href={`?incident=${encodeURIComponent(incident)}#investigations`}>Inspect {event.evidence_ids.length} evidence references</a>}
@@ -90,15 +155,31 @@ export function Agent() {
   const cancel = useMutation({ mutationFn: () => api.agentCancel(sessionId, { version: active!.version, rationale: cancelRationale }, token), onSuccess: refresh });
   const switchState = status.data?.controls;
   const provider = status.data?.providers;
+  const rl = provider?.rate_limit;
   const problem = status.error || sessions.error || timeline.error || registry.error || start.error || update.error || cancel.error;
+  const primaryStatus = provider?.primary.status ?? "not_configured";
   return <section id="agent" className="mt-10 scroll-mt-8"><Panel title="Agent command center">
     <div className="space-y-5">
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="rounded-lg border border-slate-800 p-4">
           <h3 className="font-medium text-white">Reasoning provider</h3>
-          <p className="mt-2 text-sm">{provider ? `${provider.primary.provider} · ${provider.primary.model ?? "No model"} · ${label(provider.primary.status)}` : "Loading provider"}</p>
-          {provider?.last_observed && <p className="mt-1 text-xs text-slate-400">Last call {label(provider.last_observed.status)} · {time(provider.last_observed.at)}</p>}
-          {provider?.fallback && <p className="mt-1 text-xs text-slate-400">Fallback {provider.fallback.provider}</p>}
+          <p className="mt-2 text-sm">
+            {provider ? <>
+              <span className="font-medium text-white">{provider.primary.provider}</span>
+              {" · "}{provider.primary.model ?? "No model"}
+              {provider.primary.reasoning_effort && ` · effort:${provider.primary.reasoning_effort}`}
+              {" · "}<span className={providerTone(primaryStatus)}>{providerStatusLabel[primaryStatus] ?? label(primaryStatus)}</span>
+            </> : "Loading provider"}
+          </p>
+          {provider?.last_observed && <p className="mt-1 text-xs text-slate-400">
+            Last call {label(provider.last_observed.status)} · {time(provider.last_observed.at)}
+            {provider.last_observed.input_tokens != null && ` · ${provider.last_observed.input_tokens} in / ${provider.last_observed.output_tokens} out`}
+          </p>}
+          {rl && <p className="mt-1 text-xs text-slate-400">
+            Quota: RPM {rl.rpm.used}/{rl.rpm.limit} · TPM {rl.tpm.used.toLocaleString()}/{rl.tpm.limit.toLocaleString()} · RPD {rl.rpd.used}/{rl.rpd.limit}
+            {rl.throttled && <span className="ml-2 text-amber-300">Throttled ({label(rl.block_reason ?? "rate_limited")})</span>}
+          </p>}
+          {provider?.fallback && <p className="mt-1 text-xs text-slate-400">Fallback: {provider.fallback.provider} ({label(provider.fallback.status)})</p>}
           <p className="mt-3 text-xs text-slate-400">{sessions.data?.filter((item) => item.state === "running" || item.state === "queued").length ?? 0} active · {sessions.data?.filter((item) => item.state === "waiting_for_review").length ?? 0} waiting for review in recent sessions</p>
         </div>
         <div className="rounded-lg border border-slate-800 p-4">
@@ -121,12 +202,19 @@ export function Agent() {
         </select></label>
         <button className={button} disabled={!incident || !token || switchState?.stopped || start.isPending} onClick={() => start.mutate()}>Start investigation</button>
         <label className="text-xs text-slate-400">Agent session<select className={`mt-1 block ${control}`} value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
-          <option value="">Choose session</option>{sessions.data?.map((item) => <option key={item.id} value={item.id}>{label(item.state)} · {item.incident_id.slice(-8)}</option>)}
+          <option value="">Choose session</option>{sessions.data?.map((item) => <option key={item.id} value={item.id}>{label(item.state)} · {item.provider ?? "rules"} · {item.incident_id.slice(-8)}</option>)}
         </select></label>
       </div>
       {problem && <p role="alert" className="text-sm text-amber-200">{problem.message}</p>}
       {active && <>
-        <div><h3 className="break-all font-medium text-white">{active.id}</h3><p className="text-sm text-slate-400">{label(active.state)} {active.using_fallback && "· Rules fallback"} {active.reason && `· ${label(active.reason)}`}</p></div>
+        <div>
+          <h3 className="break-all font-medium text-white">{active.id}</h3>
+          <p className="text-sm text-slate-400">
+            {label(active.state)} · <span className="text-sky-300">{sessionModeLabel(active, timeline.data ?? [])}</span>
+            {active.model && ` (${active.model})`}
+            {active.reason && ` · ${label(active.reason)}`}
+          </p>
+        </div>
         <Budget session={active} events={timeline.data ?? []} />
         <Checkpoint key={active.id} session={active} token={token} refresh={refresh} />
         {["queued", "running", "paused", "waiting_for_review"].includes(active.state) && <div className="flex flex-wrap gap-2">
