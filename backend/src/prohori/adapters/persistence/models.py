@@ -190,6 +190,58 @@ class OperatorCorrectionRow(Base):
     corrected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class OperationalKnowledgeRow(Base):
+    __tablename__ = "operational_knowledge"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    knowledge_key: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    knowledge_kind: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    source_incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id"), nullable=False, index=True
+    )
+    source_investigation_id: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    source_correction_id: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    mechanism: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    resource_kind: Mapped[str | None] = mapped_column(String(80), index=True)
+    eligibility: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    supersedes_id: Mapped[str | None] = mapped_column(String(100))
+    provenance: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_validated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    __table_args__ = (
+        UniqueConstraint("source_correction_id", "version", name="uq_know_corr_version"),
+    )
+
+
+class LearningRetrievalRow(Base):
+    __tablename__ = "learning_retrievals"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id"), nullable=False, index=True)
+    investigation_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    knowledge_id: Mapped[str] = mapped_column(
+        ForeignKey("operational_knowledge.id"), nullable=False, index=True
+    )
+    knowledge_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(64))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
+class LearningEvaluationRow(Base):
+    __tablename__ = "learning_evaluations"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    dataset_version: Mapped[str] = mapped_column(String(60), nullable=False)
+    dataset_provenance: Mapped[str] = mapped_column(String(60), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(64))
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    cases: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+
+
 class OutboxRow(Base):
     __tablename__ = "transactional_outbox"
     id: Mapped[str] = mapped_column(String(100), primary_key=True)

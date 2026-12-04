@@ -160,7 +160,13 @@ class CorrelateInvestigation:
 
 
 class AttributeInvestigation:
-    def execute(self, context: InvestigationContext, evidence: CorrelatedEvidence):
+    def execute(
+        self,
+        context: InvestigationContext,
+        evidence: CorrelatedEvidence,
+        *,
+        knowledge_matches: tuple = (),
+    ):
         result = rank(
             evidence.signals,
             evidence.changes,
@@ -171,6 +177,7 @@ class AttributeInvestigation:
                 if item.source in CHANGE_SOURCES
             ),
             limit=context.budget.candidates,
+            knowledge_matches=knowledge_matches,
         )
         if any(item.status != "complete" for item in evidence.coverage):
             candidates = tuple(
@@ -336,10 +343,109 @@ class InvestigateIncident:
             evidence = await self.correlate_stage.execute(context)
             span.set(**{"prohori.evidence_count": len(evidence.signals)})
             span.finish("evidence_gaps" if evidence.gaps else "correlated")
+        base_decision = self.attribute_stage.execute(context, evidence)
+        learning_payload: dict = {
+            "advisories": [],
+            "knowledge_matches": [],
+            "retrieved_count": 0,
+            "applied_count": 0,
+            "rejected_count": 0,
+            "ordering_changed": False,
+            "trace_id": None,
+            "policy": "advisory_only",
+        }
+        decision = base_decision
+        if self.learning is not None:
+            if hasattr(self.learning, "retrieve_and_revalidate"):
+                with trace_span(
+                    "pipeline.learn", attributes=identifiers | {"prohori.stage": "learn"}
+                ) as learn_span:
+                    retrieved = await self.learning.retrieve_and_revalidate(
+                        incident_id=job["incident_id"],
+                        investigation_id=job["id"],
+                        services=context.services,
+                        signals=evidence.signals,
+                        changes=evidence.changes,
+                        candidates=base_decision.candidates,
+                        dependencies=context.dependencies,
+                        coverage=evidence.coverage,
+                        limit=5,
+                        persist_records=False,
+                    )
+                    matches = retrieved["matches"]
+                    if matches:
+                        decision = self.attribute_stage.execute(
+                            context, evidence, knowledge_matches=matches
+                        )
+                    ordering_changed = [c.id for c in base_decision.candidates] != [
+                        c.id for c in decision.candidates
+                    ]
+                    if matches and hasattr(self.learning, "store"):
+                        await self.learning.store.record_retrievals(
+                            incident_id=job["incident_id"],
+                            investigation_id=job["id"],
+                            matches=matches,
+                            ordering_changed=ordering_changed,
+                            trace_id_val=trace_id(),
+                            now=self.clock.now(),
+                        )
+                    prior = await self.learning.list_for_services(context.services)
+                    advisories = match_prior_corrections(
+                        context.services, decision.candidates, prior
+                    )
+                    applied_count = sum(1 for m in matches if m.corroborated_by_current_candidates)
+                    rejected_count = sum(
+                        1
+                        for m in matches
+                        if m.applicability
+                        in {"contradicted_by_current_evidence", "missing_current_evidence"}
+                    )
+                    learning_payload = {
+                        "advisories": [asdict(item) for item in advisories],
+                        "knowledge_matches": [asdict(item) for item in matches],
+                        "retrieved_count": len(matches) or len(advisories),
+                        "applied_count": applied_count,
+                        "rejected_count": rejected_count,
+                        "ordering_changed": ordering_changed,
+                        "trace_id": trace_id(),
+                        "policy": "advisory_only",
+                    }
+                    learn_span.set(
+                        **{
+                            "prohori.advisory_count": learning_payload["retrieved_count"],
+                            "prohori.applied_count": applied_count,
+                            "prohori.ordering_changed": ordering_changed,
+                        }
+                    )
+                    learn_span.finish(
+                        "advisory_retrieved"
+                        if learning_payload["retrieved_count"]
+                        else "no_prior_correction"
+                    )
+            else:
+                with trace_span(
+                    "pipeline.learn", attributes=identifiers | {"prohori.stage": "learn"}
+                ) as learn_span:
+                    prior = await self.learning.list_for_services(context.services)
+                    advisories = match_prior_corrections(
+                        context.services, decision.candidates, prior
+                    )
+                    learning_payload = {
+                        "advisories": [asdict(item) for item in advisories],
+                        "knowledge_matches": [],
+                        "retrieved_count": len(advisories),
+                        "applied_count": 0,
+                        "rejected_count": 0,
+                        "ordering_changed": False,
+                        "trace_id": trace_id(),
+                        "policy": "advisory_only",
+                    }
+                    learn_span.set(**{"prohori.advisory_count": len(advisories)})
+                    learn_span.finish("advisory_retrieved" if advisories else "no_prior_correction")
+
         with trace_span(
             "pipeline.attribute", attributes=identifiers | {"prohori.stage": "attribute"}
         ) as span:
-            decision = self.attribute_stage.execute(context, evidence)
             span.set(
                 **{
                     "prohori.evidence_count": len(evidence.signals),
@@ -348,20 +454,6 @@ class InvestigateIncident:
                 }
             )
             span.finish("proposed" if decision.proposal else "abstained", reason=decision.reason)
-        learning_payload: dict = {"advisories": [], "retrieved_count": 0, "policy": "advisory_only"}
-        if self.learning is not None:
-            with trace_span(
-                "pipeline.learn", attributes=identifiers | {"prohori.stage": "learn"}
-            ) as learn_span:
-                prior = await self.learning.list_for_services(context.services)
-                advisories = match_prior_corrections(context.services, decision.candidates, prior)
-                learning_payload = {
-                    "advisories": [asdict(item) for item in advisories],
-                    "retrieved_count": len(advisories),
-                    "policy": "advisory_only",
-                }
-                learn_span.set(**{"prohori.advisory_count": len(advisories)})
-                learn_span.finish("advisory_retrieved" if advisories else "no_prior_correction")
         graph = [
             GraphRelationship(link.left, link.right, "CORRELATES_WITH", link.basis)
             for link in evidence.links

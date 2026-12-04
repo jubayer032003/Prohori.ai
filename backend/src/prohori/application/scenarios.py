@@ -539,8 +539,16 @@ class ScenarioLabService:
             verify_state = "Blocked"
 
         # 8. Learn
-        if investigation and investigation.get("status") not in {"queued", "running"}:
+        if correlate_state == "Not Applicable":
+            learn_state = "Not Applicable"
+        elif investigation and (
+            bool(investigation.get("reviews"))
+            or bool((investigation.get("learning") or {}).get("retrieved_count", 0) > 0)
+            or bool(saga and saga.get("status") in {"verified", "completed", "needs_review"})
+        ):
             learn_state = "Completed"
+        elif attribute_state == "Needs Review":
+            learn_state = "Needs Review"
         else:
             learn_state = "Pending"
 

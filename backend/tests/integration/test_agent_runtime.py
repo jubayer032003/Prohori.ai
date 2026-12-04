@@ -20,7 +20,10 @@ from prohori.adapters.persistence.models import (
     IncidentProjectionRow,
     IncidentRow,
     InvestigationRow,
+    LearningRetrievalRow,
     ObservationRow,
+    OperationalKnowledgeRow,
+    OperatorCorrectionRow,
     OutboxRow,
     ServiceRow,
 )
@@ -218,6 +221,16 @@ async def run(request):
                     )
                 )
             )
+            knowledge_ids = select(OperationalKnowledgeRow.id).where(
+                OperationalKnowledgeRow.source_incident_id == incident
+            )
+            correction_ids = select(OperatorCorrectionRow.id).where(
+                OperatorCorrectionRow.incident_id == incident
+            )
+            retrieval_ids = select(LearningRetrievalRow.id).where(
+                (LearningRetrievalRow.incident_id == incident)
+                | LearningRetrievalRow.knowledge_id.in_(knowledge_ids)
+            )
             bound = (incident, investigation)
             for model in (OutboxRow, EventStoreRow):
                 await session.execute(
@@ -226,8 +239,26 @@ async def run(request):
                         | model.aggregate_id.in_(bound)
                         | model.aggregate_id.in_(proposals)
                         | model.aggregate_id.in_(saga_ids)
+                        | model.aggregate_id.in_(knowledge_ids)
+                        | model.aggregate_id.in_(correction_ids)
+                        | model.aggregate_id.in_(retrieval_ids)
+                        | (model.correlation_id == incident)
                     )
                 )
+            await session.execute(
+                delete(LearningRetrievalRow).where(
+                    (LearningRetrievalRow.incident_id == incident)
+                    | LearningRetrievalRow.knowledge_id.in_(knowledge_ids)
+                )
+            )
+            await session.execute(
+                delete(OperationalKnowledgeRow).where(
+                    OperationalKnowledgeRow.source_incident_id == incident
+                )
+            )
+            await session.execute(
+                delete(OperatorCorrectionRow).where(OperatorCorrectionRow.incident_id == incident)
+            )
             await session.execute(
                 delete(AgentSessionRow).where(AgentSessionRow.incident_id == incident)
             )

@@ -14,7 +14,7 @@ telemetry libraries.
 | Decide | `pipeline.decide`, `safety.evaluate`, `safety.revalidate` | Proposal and ordered deterministic safety guards |
 | Remediate | `pipeline.remediate.plan`, `pipeline.remediate` | Enqueue and durable Saga advance, with desired state, conditional sync and compensation child spans |
 | Verify | `pipeline.verify`, `verify.hold`, `verify.cause_removal`, `verify.symptom_resolution`, `verify.closure_eligibility` | Recovery evidence gates and operator closure |
-| Learn | Planned for Phase 10 | Span at the eventual learning execution boundary |
+| Learn | Implemented (Phase 10) | `pipeline.learn`, `learn.validate_correction`, `learn.create_knowledge`, `learn.retrieve_knowledge`, `learn.revalidate_applicability`, `learn.record_recovery_outcome`, `learn.evaluate_dataset` ([Phase 10 validation](verification/phase-10-validation.md)) |
 
 ## Correlation and outcomes
 

@@ -157,6 +157,18 @@ def build_context(job: dict, report: dict, limits: AgentLimits, now: datetime) -
         facts["review_question"] = gaps["question"]
     if gaps.get("gaps"):
         facts["evidence_gaps"] = gaps["gaps"][:6]
+    k_matches = report.get("learning", {}).get("knowledge_matches") or []
+    if k_matches:
+        facts["learning_advisories"] = [
+            {
+                "knowledge_id": item.get("knowledge_id"),
+                "version": item.get("version"),
+                "mechanism": item.get("mechanism"),
+                "applicability": item.get("applicability"),
+                "advisory_only": True,
+            }
+            for item in k_matches[:3]
+        ]
     tools = catalog(level, limits.result_limit, limits.tool_seconds, compact=True)
     usage = job["usage"]
     remaining = {

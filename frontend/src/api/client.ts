@@ -10,7 +10,16 @@ import type {
 } from "../types/api";
 import type { AgentControl, AgentEvent, AgentSession, AgentStatus, AgentTool } from "../types/agent";
 import type { Investigation } from "../types/investigation";
-import type { CalibrationSummary, CorrectionRecord } from "../types/learning";
+import type {
+  CalibrationSummary,
+  CorrectionRecord,
+  KnowledgeDetail,
+  LearningEvaluation,
+  LearningMetrics,
+  LearningRetrieval,
+  OperationalKnowledge,
+  PostIncidentReview,
+} from "../types/learning";
 import type {
   AlertGroups,
   AuditEvent,
@@ -283,4 +292,42 @@ export const api = {
     ),
   learningCorrections: () => request<CorrectionRecord[]>("/api/v1/learning/corrections"),
   learningSummary: () => request<CalibrationSummary>("/api/v1/learning/summary"),
+  learningKnowledge: (params?: { eligibility?: string; mechanism?: string; kind?: string; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.eligibility) sp.set("eligibility", params.eligibility);
+    if (params?.mechanism) sp.set("mechanism", params.mechanism);
+    if (params?.kind) sp.set("kind", params.kind);
+    sp.set("limit", String(params?.limit ?? 60));
+    return request<{ items: OperationalKnowledge[]; count: number }>(`/api/v1/learning/knowledge?${sp}`);
+  },
+  learningKnowledgeDetail: (id: string) =>
+    request<KnowledgeDetail>(`/api/v1/learning/knowledge/${encodeURIComponent(id)}`),
+  learningInvalidate: (id: string, rationale: string, token: string) =>
+    post<OperationalKnowledge>(
+      `/api/v1/learning/knowledge/${encodeURIComponent(id)}/invalidate`,
+      { rationale },
+      "POST",
+      { "X-Operator-Token": token },
+    ),
+  learningRetrievals: (params?: { incident_id?: string; knowledge_id?: string; outcome?: string; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.incident_id) sp.set("incident_id", params.incident_id);
+    if (params?.knowledge_id) sp.set("knowledge_id", params.knowledge_id);
+    if (params?.outcome) sp.set("outcome", params.outcome);
+    sp.set("limit", String(params?.limit ?? 60));
+    return request<{ items: LearningRetrieval[]; count: number }>(`/api/v1/learning/retrievals?${sp}`);
+  },
+  learningEvaluations: () =>
+    request<{ items: LearningEvaluation[]; count: number }>("/api/v1/learning/evaluations"),
+  learningEvaluationDetail: (id: string) =>
+    request<LearningEvaluation>(`/api/v1/learning/evaluations/${encodeURIComponent(id)}`),
+  learningRunEvaluation: (token: string) =>
+    post<LearningEvaluation>("/api/v1/learning/evaluations", {}, "POST", {
+      "X-Operator-Token": token,
+    }),
+  learningMetrics: () => request<LearningMetrics>("/api/v1/learning/metrics"),
+  postIncidentReview: (incidentId: string) =>
+    request<PostIncidentReview>(
+      `/api/v1/learning/incidents/${encodeURIComponent(incidentId)}/post-incident-review`,
+    ),
 };

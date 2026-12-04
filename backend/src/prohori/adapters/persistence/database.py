@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-EXPECTED_SCHEMA = "20261205_0011"
+EXPECTED_SCHEMA = "20261205_0012"
 
 
 class Database:

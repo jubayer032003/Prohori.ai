@@ -300,52 +300,65 @@ class SqlInvestigationStore:
             SqlReliabilityStore._event(
                 session, row.id, row.version, f"attribution_{status}", now, data, row.incident_id
             )
-            if review.action == "correct" and self.learning is not None and selection:
-                chosen = next(
-                    (c for c in decision.get("candidates", []) if c["id"] == selection), None
-                )
-                changes = row.data.get("correlation", {}).get("changes", [])
-                matched_change = (
-                    next((ch for ch in changes if ch["id"] == chosen.get("change_id")), None)
-                    if chosen
-                    else None
-                )
-                target_object = matched_change.get("object") if matched_change else None
-                service_name = (
-                    row.data.get("context", {}).get("incident", {}).get("service")
-                    or (chosen.get("target") if chosen else "")
-                    or ""
-                )
-                if chosen:
-                    with trace_span(
-                        "pipeline.learn",
-                        attributes={
-                            "prohori.stage": "learn",
-                            "prohori.incident_id": row.incident_id,
-                            "prohori.investigation_id": row.id,
-                            "prohori.service": service_name,
-                        },
-                    ):
-                        correction = await self.learning.record_correction(
+            if self.learning is not None:
+                if hasattr(self.learning, "process_review"):
+                    async with session.begin_nested():
+                        await self.learning.process_review(
                             session,
-                            incident_id=row.incident_id,
-                            service=service_name,
+                            investigation_row=row,
+                            action=review.action,
                             actor=review.actor,
-                            corrected_at=now,
-                            original_proposal=decision.get("proposal"),
-                            candidate=chosen,
-                            target_object=target_object,
+                            role=review.role,
+                            selection=selection,
                             rationale=review.rationale,
+                            now=now,
                         )
-                        SqlReliabilityStore._event(
-                            session,
-                            correction["id"],
-                            1,
-                            "learning_correction_recorded",
-                            now,
-                            correction,
-                            row.incident_id,
-                        )
+                elif review.action == "correct" and selection:
+                    chosen = next(
+                        (c for c in decision.get("candidates", []) if c["id"] == selection), None
+                    )
+                    changes = row.data.get("correlation", {}).get("changes", [])
+                    matched_change = (
+                        next((ch for ch in changes if ch["id"] == chosen.get("change_id")), None)
+                        if chosen
+                        else None
+                    )
+                    target_object = matched_change.get("object") if matched_change else None
+                    service_name = (
+                        row.data.get("context", {}).get("incident", {}).get("service")
+                        or (chosen.get("target") if chosen else "")
+                        or ""
+                    )
+                    if chosen:
+                        with trace_span(
+                            "pipeline.learn",
+                            attributes={
+                                "prohori.stage": "learn",
+                                "prohori.incident_id": row.incident_id,
+                                "prohori.investigation_id": row.id,
+                                "prohori.service": service_name,
+                            },
+                        ):
+                            correction = await self.learning.record_correction(
+                                session,
+                                incident_id=row.incident_id,
+                                service=service_name,
+                                actor=review.actor,
+                                corrected_at=now,
+                                original_proposal=decision.get("proposal"),
+                                candidate=chosen,
+                                target_object=target_object,
+                                rationale=review.rationale,
+                            )
+                            SqlReliabilityStore._event(
+                                session,
+                                correction["id"],
+                                1,
+                                "learning_correction_recorded",
+                                now,
+                                correction,
+                                row.incident_id,
+                            )
             return view(row)
 
     async def timeline(self, identity: str) -> list[dict]:

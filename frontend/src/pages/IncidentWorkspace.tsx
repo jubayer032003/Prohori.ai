@@ -104,6 +104,17 @@ export function IncidentWorkspace({
     queryFn: () => api.evidenceDetail(drawerEvidenceId!),
     enabled: Boolean(drawerEvidenceId),
   });
+  const learningRetrievals = useQuery({
+    queryKey: ["incident-learning-retrievals", incidentId],
+    queryFn: () => api.learningRetrievals({ incident_id: incidentId, limit: 20 }),
+    refetchInterval: 12000,
+  });
+  const postIncidentReview = useQuery({
+    queryKey: ["incident-post-review", incidentId],
+    queryFn: () => api.postIncidentReview(incidentId),
+    enabled: Boolean(incidentId),
+    refetchInterval: 15000,
+  });
 
   const matchingSafety = useMemo(
     () => (safetyList.data ?? []).filter((s) => s.proposal.incident_id === incidentId),
@@ -489,6 +500,101 @@ export function IncidentWorkspace({
               </div>
             </Panel>
           </div>
+
+          <Panel
+            dense
+            title={`Historical Operational Knowledge (${learningRetrievals.data?.items?.length ?? 0} retrieved)`}
+            subtitle="Advisory Context Only — historical knowledge is never counted as current incident evidence and never bypasses validation or safety guards."
+            aside={
+              <Button size="sm" variant="secondary" onClick={() => onNavigate("learning")}>
+                Open Learning Workspace
+              </Button>
+            }
+          >
+            {!(learningRetrievals.data?.items?.length) ? (
+              <p className="text-xs text-ink-muted">
+                No prior operational knowledge entries matched this investigation context.
+              </p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {learningRetrievals.data.items.map((ret) => (
+                  <div
+                    key={ret.id}
+                    className="rounded border border-border-subtle bg-surface-elevated p-3 space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusPill status={ret.outcome} />
+                        <span className="font-mono font-semibold text-ink-primary">
+                          {formatHumanLabel(ret.mechanism ?? "unknown")} (v{ret.knowledge_version})
+                        </span>
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-tone-warning">
+                          Historical Advisory
+                        </span>
+                      </div>
+                      {ret.trace_id && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTrace(ret.trace_id!)}
+                          className="inline-flex items-center gap-1 font-mono text-[11px] text-brand hover:underline"
+                        >
+                          Learn Trace <ExternalLink className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-ink-secondary">{ret.retrieval_reason}</p>
+                    <div className="flex flex-wrap gap-3 font-mono text-[11px] text-ink-muted">
+                      <span>Matched: {ret.matching_features?.join(", ") || "none"}</span>
+                      {ret.source_incident_id && (
+                        <span>Historical Source Incident: {ret.source_incident_id}</span>
+                      )}
+                      {ret.ordering_changed && <span className="text-brand">Guided candidate priority</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+
+          {postIncidentReview.data && (
+            <Panel
+              dense
+              title="R14 Post-Incident Review"
+              subtitle={`Generated ${formatBstShort(postIncidentReview.data.generated_at)} · Model retraining: ${String(postIncidentReview.data.model_retraining)}`}
+              aside={<ProvenanceBadge provenance={postIncidentReview.data.provenance} />}
+            >
+              <div className="grid gap-3 md:grid-cols-3 text-xs">
+                <div className="rounded border border-border-subtle bg-surface-elevated p-3 space-y-1">
+                  <div className="font-semibold text-ink-primary">Evidence-Path Validity</div>
+                  <StatusPill status={postIncidentReview.data.evidence_path_validity.status} />
+                  {postIncidentReview.data.evidence_path_validity.missing_components.length > 0 && (
+                    <div className="font-mono text-[11px] text-tone-warning">
+                      Missing: {postIncidentReview.data.evidence_path_validity.missing_components.join(", ")}
+                    </div>
+                  )}
+                </div>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-3 space-y-1">
+                  <div className="font-semibold text-ink-primary">Attribution & Reviews</div>
+                  <div className="text-ink-secondary">
+                    Reason: {postIncidentReview.data.attribution_summary.decision_reason ?? "pending"}
+                  </div>
+                  <div className="font-mono text-[11px] text-ink-muted">
+                    Human reviews: {postIncidentReview.data.attribution_summary.review_count}
+                  </div>
+                </div>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-3 space-y-1">
+                  <div className="font-semibold text-ink-primary">Knowledge Impact</div>
+                  <div className="font-mono text-ink-secondary">
+                    Retrieved: {postIncidentReview.data.learning_context.historical_retrievals_count} · Created:{" "}
+                    {postIncidentReview.data.learning_context.knowledge_created_count}
+                  </div>
+                  <div className="text-[11px] text-ink-muted">
+                    {postIncidentReview.data.learning_context.note}
+                  </div>
+                </div>
+              </div>
+            </Panel>
+          )}
         </div>
       )}
 

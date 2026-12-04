@@ -154,6 +154,11 @@ _TOOLS = {
         Tool("get_evidence", "Read an exact evidence reference", ("id",), ("id",)),
         Tool("inspect_evidence_gaps", "Read unresolved telemetry and coverage gaps"),
         Tool("correlate_observations", "Read cross-signal links", ("limit",)),
+        Tool(
+            "retrieve_operational_knowledge",
+            "Read bounded historical operational knowledge (advisory only, never current evidence)",
+            ("mechanism", "service", "limit"),
+        ),
         Tool("classify_failure_mechanism", "Read mechanism observations", ("limit",)),
         Tool(
             "rank_candidate_causes",
@@ -225,7 +230,7 @@ def validate_call(call: ToolRequest, report: dict, level: AutonomyLevel, limit: 
     args = call.arguments
     if not args.keys() <= set(tool.fields) or not set(tool.required) <= args.keys():
         raise ToolRefusal("invalid_arguments")
-    if any(not identifier(args[key]) for key in ("id", "service") if key in args):
+    if any(not identifier(args[key]) for key in ("id", "service", "mechanism") if key in args):
         raise ToolRefusal("invalid_identity")
     if "service" in args and args["service"] not in report["context"]["services"]:
         raise ToolRefusal("service_out_of_scope")
@@ -463,9 +468,10 @@ def _serialize_coverage(coverage: Any) -> dict[str, Any]:
 
 
 class InvestigationTools:
-    def __init__(self, reliability, evidence=None) -> None:
+    def __init__(self, reliability, evidence=None, learning=None) -> None:
         self.reliability = reliability
         self.evidence = evidence
+        self.learning = learning
 
     async def execute(
         self, name: str, args: dict, report: dict, observed: set[str], limit: int
@@ -646,6 +652,54 @@ class InvestigationTools:
                     if {link["left"], link["right"]} <= observed
                 ][:count]
                 return ToolResult("ok", {"links": links})
+            case "retrieve_operational_knowledge":
+                bounded = min(count, 5)
+                raw_matches = list(report.get("learning", {}).get("knowledge_matches") or [])
+                if self.learning is not None and hasattr(self.learning, "retrieve_and_revalidate"):
+                    res = await self.learning.retrieve_and_revalidate(
+                        incident_id=context["incident"]["id"],
+                        investigation_id=report.get("id", ""),
+                        services=tuple(context.get("services") or ()),
+                        signals=correlation.get("signals") or (),
+                        changes=changes,
+                        candidates=candidates,
+                        dependencies=context.get("dependencies") or (),
+                        coverage=correlation.get("coverage") or (),
+                        limit=bounded,
+                        persist_records=False,
+                    )
+                    raw_matches = [asdict(m) for m in res.get("matches", ())]
+                mech_filter = args.get("mechanism")
+                items = [
+                    sanitize(
+                        {
+                            "knowledge_id": m.get("knowledge_id"),
+                            "version": m.get("version"),
+                            "knowledge_kind": m.get("knowledge_kind"),
+                            "mechanism": m.get("mechanism"),
+                            "resource_kind": m.get("resource_kind"),
+                            "field_paths": m.get("field_paths"),
+                            "applicability": m.get("applicability"),
+                            "matching_features": m.get("matching_features"),
+                            "known_limitations": m.get("known_limitations"),
+                            "missing_current_evidence": m.get("missing_current_evidence"),
+                            "source_incident_id": m.get("source_incident_id"),
+                            "historical_evidence_refs": m.get("historical_evidence_refs"),
+                            "advisory_only": True,
+                        }
+                    )
+                    for m in raw_matches
+                    if not mech_filter or m.get("mechanism") == mech_filter
+                ][:bounded]
+                return ToolResult(
+                    "ok",
+                    {
+                        "trust": "historical_advisory_not_current_evidence",
+                        "advisory_only": True,
+                        "items": items,
+                    },
+                    (),
+                )
             case "classify_failure_mechanism" | "rank_candidate_causes":
                 return ToolResult(
                     "ok",

@@ -33,6 +33,7 @@ from prohori.application.investigation import (
     InvestigateIncident,
     InvestigationBudget,
 )
+from prohori.application.learning import LearningService
 from prohori.application.monitoring import Monitor
 from prohori.application.reliability import ReliabilityService
 from prohori.application.reliability_observe import ObserveReliability
@@ -59,7 +60,7 @@ class Container:
     incident_command: IncidentCommand
     investigations: InvestigateIncident
     agent: AgentRuntime
-    learning: SqlLearningStore
+    learning: LearningService
     scenario_lab: ScenarioLabService
 
 
@@ -82,7 +83,8 @@ def build_container(
     investigation_evidence = SqlInvestigationEvidence(
         resolved_database, telemetry, Path(resolved.fixture_root) / "changes"
     )
-    learning = SqlLearningStore(resolved_database)
+    learning_store = SqlLearningStore(resolved_database)
+    learning = LearningService(learning_store, resolved_database, reliability_store, clock)
     investigations = InvestigateIncident(
         SqlInvestigationStore(resolved_database, learning=learning),
         reliability_store,
@@ -158,7 +160,7 @@ def build_container(
     agent = AgentRuntime(
         SqlAgentStore(resolved_database),
         investigations,
-        InvestigationTools(reliability_store, investigation_evidence),
+        InvestigationTools(reliability_store, investigation_evidence, learning=learning),
         reasoning,
         rules if resolved.fallback_enabled and reasoning is not rules else None,
         clock,
@@ -200,6 +202,7 @@ def build_container(
             clock,
             resolved.verification_hold_seconds,
             observation_lag=resolved.slo_lateness_seconds if resolved.slo_live_ingestion else 0,
+            learning=learning,
         )
         if simulator
         else None

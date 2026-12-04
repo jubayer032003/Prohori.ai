@@ -53,3 +53,7 @@ Update `docs/requirements-matrix.md` and `docs/phase-status.md` when capability 
 Use the coordinated migration job with the HA overlay before starting the replicas. Keep
 operator state and all execution authority in the shared database. Exercise component
 faults in local development and keep the main simulator disabled by default.
+
+## Phase 10 operational learning
+
+Keep operational learning evidence-grounded and reversible (`No model retraining performed`). Never fine-tune `openai/gpt-oss-120b` or claim calibrated statistical probabilities from small ordinal datasets. Historical knowledge (`operational_knowledge`) is advisory context only, must be sanitized against untrusted payloads and revalidated against current-incident telemetry/evidence before influencing agent context or equal-score candidate tie-breaking, and must never substitute historical evidence IDs into current attributions or bypass the deterministic 13-guard safety authority.

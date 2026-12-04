@@ -19,3 +19,8 @@ The API reports abstention with the known evidence and a specific next question.
 `InvestigationContext`, `CorrelatedEvidence`, `ChangeScope`, `Signal`, `Decision` and `Review`.
 The existing `Reasoning` port is available for the future model adapter. A complete agent tool
 registry, trajectory and model-output guardrail integration remain open.
+
+In Phase 10 (`R14`), `rank(..., knowledge_matches=())` accepts optional validated historical
+operational knowledge entries strictly as an equal-score tie-breaker among already `eligible`
+candidates. Historical knowledge never elevates an ineligible candidate, modifies `evidence_ids`,
+or triggers model retraining (`No model retraining performed`).

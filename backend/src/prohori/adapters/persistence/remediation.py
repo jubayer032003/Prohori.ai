@@ -55,7 +55,16 @@ def public(row):
 
 class SqlRemediationSaga:
     def __init__(
-        self, database, safety, simulator, reliability, clock, hold_seconds, *, observation_lag=0
+        self,
+        database,
+        safety,
+        simulator,
+        reliability,
+        clock,
+        hold_seconds,
+        *,
+        observation_lag=0,
+        learning=None,
     ):
         self.database, self.safety, self.simulator, self.reliability, self.clock = (
             database,
@@ -66,6 +75,7 @@ class SqlRemediationSaga:
         )
         self.hold_seconds = hold_seconds
         self.observation_lag = timedelta(seconds=observation_lag)
+        self.learning = learning
 
     @staticmethod
     def _event(session, row, kind, now, details):
@@ -685,6 +695,18 @@ class SqlRemediationSaga:
         else:
             row.due_at = now + timedelta(seconds=60)
         self._event(session, row, "remediation_recovery_evaluated", now, row.data["verification"])
+        if (
+            row.status in {"verified", "needs_review"}
+            and self.learning is not None
+            and hasattr(self.learning, "process_recovery_outcome")
+        ):
+            try:
+                async with session.begin_nested():
+                    await self.learning.process_recovery_outcome(
+                        session, saga_row=row, decision=decision, now=now
+                    )
+            except Exception:
+                pass
 
     async def _close(self, session, row, actor, rationale, dry_run):
         with trace_span(

@@ -679,6 +679,17 @@ export function ScenarioRunDetail({
                 </div>
               )}
 
+              {!!(inv.learning?.retrieved_count) && (
+                <div className="rounded border border-brand/30 bg-brand-soft/20 p-2 text-xs">
+                  <div className="font-semibold text-brand">
+                    Historical Advisory Knowledge Retrieved ({inv.learning.retrieved_count})
+                  </div>
+                  <div className="mt-0.5 text-ink-secondary">
+                    Advisory context only; revalidated against current incident telemetry.
+                  </div>
+                </div>
+              )}
+
               {!!inv.correlation?.signals.length && (
                 <div>
                   <div className="mb-1.5 font-medium text-ink-primary">

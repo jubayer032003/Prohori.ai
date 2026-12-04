@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1
 What `start-demo.ps1` does:
 
 1. Generates a fresh ephemeral development operator token under ignored `tmp/demo/operator-token` (never printed or committed).
-2. Builds backend, worker, migrate, and frontend images and runs Alembic migrations (`20261205_0011`) plus idempotent service catalog seeding.
+2. Builds backend, worker, migrate, and frontend images and runs Alembic migrations (`20261205_0012`) plus idempotent service catalog seeding.
 3. Starts the 11-service HA stack (`postgres`, `backend`, `backend-b`, `worker`, `frontend`, `haproxy`, `otel-collector`, `prometheus`, `loki`, `tempo`, `blackbox`) with isolated simulator execution enabled for Scenario Lab runs (`PROHORI_DEMO_PROFILE=true`) and global autonomy initialized conservatively at `L0`.
 4. Verifies `/ready`, Scenario Lab fixture readiness (`18 / 18`), and primary/fallback provider status.
 
@@ -66,7 +66,7 @@ To unlock operator actions (launching runs, toggling Emergency Stop, changing au
 - **Scenario H — Failed Recovery Protection**: Remediation restores the `DestinationRule`, yet symptoms continue during the 300-second accelerated hold. Independent verification records `cause_removed=True` and `symptoms_resolved=False`, escalates to `ESCALATED`, and refuses premature closure (`PASS 3/3`).
 - **Scenario P — Telemetry Blind Spot**: Trace/log blind spot prevents linking change evidence to failure; the engine records explicit evidence gaps, abstains (`proposal=None`), and sets `NEEDS_REVIEW` without guessing (`PASS 3/3`).
 - **Scenario Q & R — Agent Guardrails**: **Q** flags prompt-injection strings in logs (`SUSPICIOUS_FLAGGED`), redacts raw secrets, and blocks unauthorized tool calls; **R** catches non-allowlisted tools, out-of-scope evidence citations, duplicate loops, and halts cleanly under budget limits with `0` mutations (`PASS 3/3`).
-- **Learn Stage (`#learning`)**: View recorded operator confirmation/correction history and calibration summary (`advisories_retrieved_count`, `evidence_path_completeness_rate`, `model_retraining=false`) showing advisory-only prior-correction reuse without model retraining or safety bypass.
+- **Learn Stage (`#learning` & `#incidents/{id}`)**: Inspect the **Knowledge Library** (with interactive Detail & Invalidation drawer), **Human Feedback History**, **Learning Activity** (retrievals with Tempo trace links), and **Evaluation & Calibration** (`Run Evaluation Dataset` executing `kolapata-eval-v1` with Before/After tie-break gain and Recharts chart, explicitly flagged `model_retraining=false`). On `#incidents/{id}`, inspect **Historical Operational Knowledge** advisories and the **R14 Post-Incident Review** completeness summary.
 
 ---
 

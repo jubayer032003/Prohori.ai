@@ -188,7 +188,9 @@ export function App() {
             )}
             {route.nav === "platform" && <Platform onOpenIncident={openIncident} />}
             {route.nav === "audit" && <AuditHistory onOpenIncident={openIncident} />}
-            {route.nav === "learning" && <Learning onOpenIncident={openIncident} />}
+            {route.nav === "learning" && (
+              <Learning onOpenIncident={openIncident} onOpenTrace={openTrace} />
+            )}
             {route.nav === "settings" && <Settings />}
           </Suspense>
         </AppShell>

@@ -365,6 +365,7 @@ def rank(
     *,
     history_complete: bool,
     limit: int,
+    knowledge_matches: tuple[Any, ...] = (),
 ) -> Decision:
     observations = classify(signals, links)
     candidates = []
@@ -463,7 +464,63 @@ def rank(
                 not missing,
             )
         )
-    ordered = tuple(sorted(candidates, key=lambda item: (not item.eligible, -item.score, item.id)))
+    advisory_tie_break: dict[str, int] = {}
+    enriched_candidates: list[Candidate] = []
+    applicable_by_mech = {
+        getattr(m, "mechanism", None): m
+        for m in knowledge_matches
+        if getattr(m, "applicability", None) == "applicable_advisory"
+    }
+    negative_by_mech = {
+        getattr(m, "mechanism", None): m
+        for m in knowledge_matches
+        if getattr(m, "applicability", None) == "negative_caution"
+    }
+    for item in candidates:
+        reasons = item.reasons
+        tie = 0
+        if item.eligible and not item.contradictions and item.mechanism in applicable_by_mech:
+            km = applicable_by_mech[item.mechanism]
+            reasons = (
+                *reasons,
+                f"Corroborated by validated knowledge {km.knowledge_id} v{km.version} "
+                "(advisory tie-break; revalidated on current evidence)",
+            )
+            tie = -1
+        elif item.mechanism in negative_by_mech:
+            km = negative_by_mech[item.mechanism]
+            reasons = (
+                *reasons,
+                f"Prior negative knowledge {km.knowledge_id} v{km.version} flagged caution",
+            )
+            tie = 1
+        advisory_tie_break[item.id] = tie
+        enriched_candidates.append(
+            Candidate(
+                item.id,
+                item.change_id,
+                item.target,
+                item.mechanism,
+                item.fields,
+                item.evidence,
+                item.contradictions,
+                item.missing,
+                reasons,
+                item.score,
+                item.eligible,
+            )
+        )
+    ordered = tuple(
+        sorted(
+            enriched_candidates,
+            key=lambda item: (
+                not item.eligible,
+                -item.score,
+                advisory_tie_break.get(item.id, 0),
+                item.id,
+            ),
+        )
+    )
     eligible = [item for item in ordered if item.eligible]
     if len(eligible) == 1 and len(ordered) > 1 and history_complete:
         return Decision(

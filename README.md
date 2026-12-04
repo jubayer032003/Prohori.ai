@@ -15,10 +15,11 @@ PROHORI.AI investigates service incidents in the fictional Kolapata Pay mesh. Th
 - Validated fixture provenance, durable checkpoints, exact correlation and explicit evidence gaps.
 - Durable investigations, four-source change coverage, structured configuration diffs, ranked causes and explicit abstention.
 - Bounded custom Python agent runtime with typed tool execution gateway, independent authorization, human checkpoints, and durable execution trajectories.
+- Evidence-grounded operational learning and calibration (`R14`, Alembic `20261205_0012`): versioned `operational_knowledge`, anti-poisoning correction validation, bounded cross-incident retrieval, `retrieve_operational_knowledge` read-only tool, recovery outcome reuse, deterministic `kolapata-eval-v1` attribution evaluation, and `Post-Incident Review` generation with **`No model retraining performed`**.
 - Groq Cloud (`openai/gpt-oss-120b`) OpenAI-compatible LLM integration with free-tier token optimization, progressive evidence disclosure, shared rate limiting, and deterministic rules fallback.
 - Architecture, unit, contract and opt-in PostgreSQL integration tests.
 
-See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status, along with [Phase 9 Specification](docs/specifications/phase-09.md), [Design System](docs/design-system.md), [Frontend Architecture](docs/frontend-architecture.md), [Frontend API Contracts](docs/frontend-api-contracts.md), [Operator Guide](docs/operator-guide.md), and [Phase 9 Validation](docs/verification/phase-9-validation.md).
+See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status, along with [Phase 10 Specification](docs/specifications/phase-10.md), [Learning Engine](docs/learning-engine.md), [Operational Knowledge](docs/operational-knowledge.md), [Attribution Evaluation](docs/attribution-evaluation.md), [Calibration](docs/calibration.md), [Phase 10 Validation](docs/verification/phase-10-validation.md), [Phase 9 Specification](docs/specifications/phase-09.md), [Design System](docs/design-system.md), [Frontend Architecture](docs/frontend-architecture.md), [Frontend API Contracts](docs/frontend-api-contracts.md), and [Operator Guide](docs/operator-guide.md).
 
 ## Demonstration Quick Start (Scenario Lab A–R)
 

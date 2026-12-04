@@ -23,6 +23,11 @@ and compacted prior tool results, then dynamically selects the next authorized t
   `list_change_events` accept an optional `refresh: true` flag to invoke the existing scoped
   `InvestigationEvidence` adapter while preserving incident scope, replay isolation, event-time
   boundaries, record limits, and provenance.
+- **Advisory operational learning tool (`R14`)**: `retrieve_operational_knowledge` is a `read_only`
+  (`L0`) typed tool capped at 5 ranked entries. It returns versioned historical corrections and
+  recovery patterns alongside `historical_evidence_refs`, leaving `evidence_ids=()` empty so
+  historical references can never satisfy `validate_attribution` or bypass live evidence checks.
+  Agent reasoning contexts also receive up to 3 compact `learning_advisories` entries.
 
 ## Durable execution and rate limiting
 

@@ -153,8 +153,18 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         with suppress(SQLAlchemyError, TimeoutError, OSError):
             async with asyncio.timeout(0.7):
                 platform_metrics = exposition(await platform.snapshot())
+        learning_metrics = b""
+        with suppress(SQLAlchemyError, TimeoutError, OSError):
+            async with asyncio.timeout(0.5):
+                l_vals = await container.learning.store.metrics()
+                learning_metrics = "".join(
+                    f"prohori_learning_{key} {value}\n"
+                    for key, value in l_vals.items()
+                    if isinstance(value, (int, float))
+                ).encode()
         return Response(
-            generate_latest() + agent_metrics + platform_metrics, media_type=CONTENT_TYPE_LATEST
+            generate_latest() + agent_metrics + platform_metrics + learning_metrics,
+            media_type=CONTENT_TYPE_LATEST,
         )
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
