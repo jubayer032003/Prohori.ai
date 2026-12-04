@@ -169,6 +169,7 @@ def build_container(
             reliability,
             clock,
             resolved.verification_hold_seconds,
+            observation_lag=resolved.slo_lateness_seconds if resolved.slo_live_ingestion else 0,
         )
         if simulator
         else None

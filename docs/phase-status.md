@@ -1,5 +1,12 @@
 # Phase Status
 
+## Phase 7.1 — partial
+
+The preservation checkpoint and the deployed development workflow are captured in
+[Phase 7.1 validation](verification/phase-7.1-validation.md). The main stack defaults to L0
+with remediation disabled. The local demonstration runs in a separate Compose project.
+Remote GitOps and full official scenario acceptance remain tracked.
+
 ## Phase 7 — partial
 
 The opt-in PostgreSQL remediation Saga enforces current Phase 6 authority between local review,

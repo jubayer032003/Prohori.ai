@@ -7,6 +7,7 @@ export interface Saga {
   authorization: {
     incident_id: string;
     revision: string;
+    approval_id: string;
     target: { kind: string; namespace: string; name: string };
     fields: { path: string[]; before: number; after: number }[];
   };

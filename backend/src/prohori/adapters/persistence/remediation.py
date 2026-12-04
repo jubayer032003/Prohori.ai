@@ -46,7 +46,9 @@ def public(row):
 
 
 class SqlRemediationSaga:
-    def __init__(self, database, safety, simulator, reliability, clock, hold_seconds):
+    def __init__(
+        self, database, safety, simulator, reliability, clock, hold_seconds, *, observation_lag=0
+    ):
         self.database, self.safety, self.simulator, self.reliability, self.clock = (
             database,
             safety,
@@ -55,6 +57,7 @@ class SqlRemediationSaga:
             clock,
         )
         self.hold_seconds = hold_seconds
+        self.observation_lag = timedelta(seconds=observation_lag)
 
     @staticmethod
     def _event(session, row, kind, now, details):
@@ -404,8 +407,11 @@ class SqlRemediationSaga:
         applied = datetime.fromisoformat(row.data["applied_at"])
         # Round up so the complete post-change window never includes pre-change requests.
         minutes = (self.hold_seconds + 59) // 60
-        if now < applied + timedelta(minutes=minutes):
-            row.due_at = applied + timedelta(minutes=minutes)
+        end = now - self.observation_lag
+        if self.observation_lag:
+            end = end.replace(second=0, microsecond=0)
+        if end < applied + timedelta(minutes=minutes):
+            row.due_at = now + timedelta(seconds=15)
             return
         scope = row.data["verification_scope"]
         try:
@@ -414,7 +420,7 @@ class SqlRemediationSaga:
                     scope["service"],
                     route=scope["route"],
                     replay=scope["replay"],
-                    end=now,
+                    end=end,
                     minutes=minutes,
                     dry_run=True,
                 )

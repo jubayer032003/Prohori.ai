@@ -56,6 +56,12 @@ to resolved. An early closure was refused.
 - The Scenario N-related latency case stayed open despite 100% availability.
 - Active mechanism evidence and granular merchant and replica recovery remain deferred.
 
+## Interrupted run recovery
+
+The six live tests excluded from the first Phase 7 regression were enabled in a subsequent
+146-test run. The recovered result is 146 passed with no skipped or failed tests. Phase 7.1
+continued with the [deployed simulator demonstration](phase-7.1-validation.md).
+
 ## Acceptance status
 
 R5, R6, R11 and R12 have development evidence and remain partial overall. The development

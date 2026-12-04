@@ -1,0 +1,39 @@
+services:
+  postgres:
+    ports: !reset []
+  backend:
+    image: prohori-ai-backend
+    build: !reset null
+    env_file: !reset []
+    environment:
+      PROHORI_REMEDIATION_SIMULATOR_ENABLED: "true"
+      PROHORI_REASONING_PROVIDER: rules
+      PROHORI_INVESTIGATION_DEMO_TOKEN: ${PHASE71_OPERATOR_TOKEN:?Provide an ephemeral development token}
+      PROHORI_SLO_LIVE_INGESTION: "true"
+      PROHORI_SLO_SCHEDULED_SERVICES: "[]"
+    ports: !override ["127.0.0.1:18000:8000"]
+    volumes:
+      - ./tmp/phase71/changes:/app/fixtures/changes:ro
+  worker:
+    image: prohori-ai-worker
+    build: !reset null
+    env_file: !reset []
+    environment:
+      PROHORI_REMEDIATION_SIMULATOR_ENABLED: "true"
+      PROHORI_REASONING_PROVIDER: rules
+      PROHORI_SLO_LIVE_INGESTION: "true"
+      PROHORI_SLO_SCHEDULED_SERVICES: "[]"
+    volumes:
+      - ./tmp/phase71/changes:/app/fixtures/changes:ro
+  frontend:
+    image: prohori-ai-frontend
+    build: !reset null
+    ports: !override ["127.0.0.1:15173:80"]
+  otel-collector:
+    ports: !override ["127.0.0.1:14318:4318"]
+  prometheus:
+    ports: !reset []
+  loki:
+    ports: !reset []
+  tempo:
+    ports: !override ["127.0.0.1:13200:3200"]

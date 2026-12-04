@@ -65,6 +65,7 @@ export const api = {
     if (replay) params.set("replay", replay);
     return request<CounterEvaluation>(`/api/v1/slo/counters/${encodeURIComponent(service)}?${params}`);
   },
+  incident: (id: string) => request<{ status: string }>(`/api/v1/incidents/${encodeURIComponent(id)}`),
   incidents: () => request<Incident[]>("/api/v1/incidents"),
   investigations: (id: string) => request<Investigation[]>(`/api/v1/incidents/${encodeURIComponent(id)}/investigations`),
   investigate: (id: string) => post<Investigation>(`/api/v1/incidents/${encodeURIComponent(id)}/investigate`, {}),

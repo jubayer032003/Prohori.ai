@@ -270,6 +270,7 @@ async def advance(agent, identity, limit=18):
         "blind_spot",
         "sustaining_failure",
         "gray_failure",
+        "settled_hold",
     ],
 )
 async def test_remediation_saga_conditional_sync_compensation_and_closure(run, case):
@@ -334,7 +335,10 @@ async def test_remediation_saga_conditional_sync_compensation_and_closure(run, c
         Settings(database_url=os.environ["TEST_DATABASE_URL"], reasoning_provider="rules"),
         database=database,
     ).reliability
-    saga = SqlRemediationSaga(database, safety, simulator, reliability, clock, 60)
+    lag = 15 if case == "settled_hold" else 0
+    saga = SqlRemediationSaga(
+        database, safety, simulator, reliability, clock, 60, observation_lag=lag
+    )
     queued, duplicate = await asyncio.gather(
         *(saga.enqueue(proposal["id"], "test", False) for _ in range(2))
     )
@@ -390,7 +394,9 @@ async def test_remediation_saga_conditional_sync_compensation_and_closure(run, c
             row.revision = "concurrent"
     clock.time += timedelta(seconds=3)
     # A fresh coordinator resumes the committed step after a worker restart.
-    saga = SqlRemediationSaga(database, safety, simulator, saga.reliability, clock, 60)
+    saga = SqlRemediationSaga(
+        database, safety, simulator, saga.reliability, clock, 60, observation_lag=lag
+    )
     await saga.work_once()
     synced = await saga.detail(saga_id)
     if case in {"controller_failure", "kill_switch", "revision_changed"}:
@@ -422,9 +428,17 @@ async def test_remediation_saga_conditional_sync_compensation_and_closure(run, c
         )
     applied = clock.now()
     clock.time += timedelta(seconds=60)
-    if case in {"recovery", "sustaining_failure", "gray_failure"}:
+    observation_end = clock.now()
+    if case == "settled_hold":
+        await saga.work_once()
+        assert (await saga.detail(saga_id)).get("verification") is None
+        first_full_minute = applied.replace(second=0, microsecond=0) + timedelta(minutes=1)
+        observation_end = first_full_minute + timedelta(minutes=1)
+        applied = first_full_minute
+        clock.time = observation_end + timedelta(seconds=lag)
+    if case in {"recovery", "sustaining_failure", "gray_failure", "settled_hold"}:
         async with database.session() as session, session.begin():
-            observations = [("coverage", clock.now(), {"route": "*", "complete_seconds": 60})]
+            observations = [("coverage", observation_end, {"route": "*", "complete_seconds": 60})]
             observations.extend(
                 (
                     "request",
@@ -499,6 +513,7 @@ async def test_remediation_saga_conditional_sync_compensation_and_closure(run, c
         assert (await saga.reliability.store.incident(incident))["status"] == "VERIFYING"
         return
     assert verified["status"] == "verified", verified.get("verification")
+    assert datetime.fromisoformat(verified["verification"]["window"]["end"]) == observation_end
     closed = await saga.review(
         saga_id,
         verified["version"],

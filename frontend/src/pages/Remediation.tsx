@@ -18,6 +18,13 @@ export function Remediation() {
   const sagas = useQuery({ queryKey: ["remediation-sagas"], queryFn: api.remediationSagas, refetchInterval: 3500 });
   const detail = useQuery({ queryKey: ["remediation-saga", id], queryFn: () => api.remediationSaga(id), enabled: !!id, refetchInterval: 3500 });
   const item = detail.data;
+  const incidentId = item?.authorization.incident_id;
+  const incident = useQuery({
+    queryKey: ["remediation-incident", incidentId],
+    queryFn: () => api.incident(incidentId!),
+    enabled: !!incidentId,
+    refetchInterval: 3500,
+  });
   const operation = useMutation({ mutationFn: (action: "start" | "approve" | "reject" | "cancel" | "close") => action === "start"
     ? api.remediationStart(proposal, token) : api.remediationReview(id, { version: item!.version, action, rationale }, token),
     onSuccess: (result) => { setId(result.id); void sagas.refetch(); if (result.id === id) void detail.refetch(); } });
@@ -40,11 +47,13 @@ export function Remediation() {
           <p>{label(item.status)} · {item.provenance} {item.reason && `· ${label(item.reason)}`}</p>
           <p>Simulated review {item.pull_request.status} · CI {item.ci ?? "pending"} · Sync {item.sync ?? "pending"}</p>
           <dl className="grid gap-1 break-all text-xs sm:grid-cols-[auto_1fr] sm:gap-x-4">
+            <dt>Safety approval</dt><dd className="font-mono">{item.authorization.approval_id}</dd>
             <dt>Expected base</dt><dd className="font-mono">{item.authorization.revision}</dd>
             <dt>Desired revision</dt><dd className="font-mono">{item.desired_revision ?? "Pending"}</dd>
             <dt>Applied revision</dt><dd className="font-mono">{item.applied_revision ?? "Pending"}</dd>
           </dl>
           {item.authorization.fields.map((edit) => <p key={edit.path.join(".")} className="break-all font-mono text-xs">{edit.path.join(".")} · {edit.after} → {edit.before}</p>)}
+          {incident.data && <p>Incident state {incident.data.status}</p>}
           <a className="text-sky-300 underline" href={`?incident=${encodeURIComponent(item.authorization.incident_id)}#investigations`}>Inspect incident</a>
         </div>
         {item.verification && <div className="rounded border border-slate-800 p-3">

@@ -150,3 +150,7 @@ No official fixture pack was present. Bundled attribution inputs are specificati
 Full Phase 4 acceptance, credentialed model acceptance, remediation, verification and multi-instance load balancing
 remain open. `/ready` fails when
 PostgreSQL is unavailable; `/health` remains process liveness.
+
+### Deployed remediation demonstration
+
+Use the separate Compose project documented in [Phase 7.1 validation](docs/verification/phase-7.1-validation.md). The main deployment keeps remediation disabled by default.

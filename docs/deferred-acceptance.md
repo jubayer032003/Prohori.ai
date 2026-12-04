@@ -33,3 +33,12 @@ requires an approved development run with measured provider usage and no fallbac
 | DEFER-010 | R4, R5, R11 | Durable development Saga and local Git review preparation are verified separately. Remote review, CI, merge, sync and controller reconciliation remain open. | Use explicitly approved disposable infrastructure and scoped identities. Verify the real PR, independent review, required checks, conditional merge, desired/applied state and audit links. Exercise retry, stale revisions and compensation without mutating an unrelated target. | Phase 7 follow-up |
 | DEFER-011 | R3, R6, R12 | Separate configuration and SLO hold checks exist. Mechanism evidence, full H/M/N variants, and detailed merchant/replica acceptance remain open. | Use versioned development scenarios and independent mechanism, retry and scoped symptom observations. Record cause, symptoms, coverage and hold results, and keep incidents open when verification fails. | Phases 9 and 11 |
 | DEFER-012 | R5, R11, R12 | Saga evidence and lifecycle events are durable. Dedicated Saga notifications, operational metrics and sustained load acceptance remain open. | Verify delivery, duplicate suppression, useful stage/age/failure metrics, bounded worker backlog and crash recovery under agreed development load. | Phase 8 and Phase 7 follow-up |
+
+The deployed development run verifies conditional sync and the 300-second recovery hold.
+DEFER-010 still needs a real PR path and controller-native acceptance. DEFER-011 still needs
+independent native mechanism evidence, granular scope coverage and the full scenario matrix.
+
+| ID | Requirement | Current implementation and limitation | Dependencies and acceptance criteria | Target |
+|---|---|---|---|---|
+| DEFER-013 | R4, R5, R11 | The engine permits exact DestinationRule pool restorations in the scoped simulator. Broader actions and risk classes remain open. | Agree an explicit action allowlist and reviewed compensators. Exercise independent authorization, conflict and recovery for each additional action. | Phase 9 or later |
+| DEFER-014 | R7, R9 | Previous live suites occasionally missed traces within the search window. A completed Phase 7 all-options run returned its trace. | Reproduce with trace identity, collector read-back and search timestamps. Distinguish storage lookup from delayed search indexing under concurrent workloads. | Phase 8 |
