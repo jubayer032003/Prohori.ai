@@ -28,6 +28,8 @@ async function post<T>(path: string, body: unknown, method = "POST", extraHeader
 }
 
 export const api = {
+  platformAlertGroups: () => request<import("../pages/Platform").AlertGroups>("/api/v1/platform/alert-groups"),
+  platformHealth: () => request<import("../pages/Platform").PlatformHealth>("/api/v1/platform/health"),
   remediationStatus: () => request<{ enabled: boolean; provenance: string }>("/api/v1/remediation/status"),
   remediationSagas: () => request<import("../types/remediation").Saga[]>("/api/v1/remediation/sagas"),
   remediationSaga: (id: string) => request<import("../types/remediation").Saga>(`/api/v1/remediation/sagas/${encodeURIComponent(id)}`),

@@ -1,5 +1,5 @@
 import asyncio
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -20,6 +20,7 @@ from prohori.adapters.persistence.simulated_targets import SimulatedTargetRow, v
 from prohori.application.agent.tools import ToolRefusal, fingerprint, sanitize
 from prohori.domain.lifecycle.incident import IncidentStatus, transition
 from prohori.domain.remediation import assess_recovery, restore_fields
+from prohori.domain.safety.authorization import AuthorizedRemediation
 
 
 class RemediationSagaRow(AgentBase):
@@ -128,6 +129,56 @@ class SqlRemediationSaga:
                 {"actor": actor, "pull_request": row.data["pull_request"]},
             )
             return public(row)
+
+    async def demonstrate_controller(self, identity: str, revision: str, *, recover: bool) -> None:
+        """Inject independent controller behavior in an explicitly isolated simulator."""
+        async with self.database.session() as session, session.begin():
+            row = await session.get(RemediationSagaRow, identity, with_for_update=True)
+            if (
+                row is None
+                or row.status != "completed"
+                or row.data.get("applied_revision") != revision
+            ):
+                raise ValueError("Expected a completed simulator Saga at the supplied revision")
+            target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
+            data = target.data
+            action = AuthorizedRemediation(**row.data["authorization"])
+            if (
+                data["owner_saga"]
+                or data["desired_revision"] != revision
+                or action.provenance != "postgres-simulated"
+            ):
+                raise ValueError("Target desired state has changed")
+            reverted = data.get("controller_reverted_revision")
+            if recover:
+                if reverted != revision or target.revision != action.revision:
+                    raise ValueError("No matching simulated controller reversion")
+                configuration = restore_fields(data["applied"], action)
+                if configuration != data["desired"]:
+                    raise ValueError("Controller precondition failed")
+                target.revision = revision
+                kind = "remediation_simulated_controller_recovered"
+            else:
+                if reverted or target.revision != revision or data["applied"] != data["desired"]:
+                    raise ValueError("Expected the exact currently applied configuration")
+                inverse = replace(
+                    action,
+                    fields=[
+                        field | {"before": field["after"], "after": field["before"]}
+                        for field in action.fields
+                    ],
+                )
+                configuration = restore_fields(data["applied"], inverse)
+                target.revision = action.revision
+                kind = "remediation_simulated_controller_reverted"
+            target.data = data | {
+                "applied": configuration,
+                "drift": not recover,
+                "controller_reverted_revision": None if recover else revision,
+            }
+            self._event(
+                session, row, kind, self.clock.now(), {"controller_revision": target.revision}
+            )
 
     async def list(self, limit, offset):
         async with self.database.session() as session:

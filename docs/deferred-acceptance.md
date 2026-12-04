@@ -42,3 +42,16 @@ independent native mechanism evidence, granular scope coverage and the full scen
 |---|---|---|---|---|
 | DEFER-013 | R4, R5, R11 | The engine permits exact DestinationRule pool restorations in the scoped simulator. Broader actions and risk classes remain open. | Agree an explicit action allowlist and reviewed compensators. Exercise independent authorization, conflict and recovery for each additional action. | Phase 9 or later |
 | DEFER-014 | R7, R9 | Previous live suites occasionally missed traces within the search window. A completed Phase 7 all-options run returned its trace. | Reproduce with trace identity, collector read-back and search timestamps. Distinguish storage lookup from delayed search indexing under concurrent workloads. | Phase 8 |
+
+## Phase 8 checkpoint
+
+DEFER-002 has a measured two-service pilot, including localized failure and Collector recovery.
+Sustained multi-service capacity acceptance stays open. DEFER-014 now has bounded exact-ID
+fallback for replay evidence with explicit search gaps. Concurrent replay and production-like
+search-delay acceptance remain open. DEFER-001 and DEFER-006 remain open for external backfill
+and native exemplar acceptance. DEFER-008 now has a confirmed-cause grouping projection and a unit case with separate controls. The full Scenario O fixture and notification consolidation remain open.
+
+| ID | Requirement | Remaining work | Acceptance | Target |
+|---|---|---|---|---|
+| DEFER-015 | R13, R15, R16 | Fine-grained stage, reasoning, tool, database and safety signals, and external notification | Verify traces per actual call and precise refusal metrics. Keep the verified deployed unavailable-provider fallback. Add a real transport interruption and validate notification delivery. | Phase 8 follow-up |
+| DEFER-016 | R17 | Replay of an authorized action across replicas while one fails, and rolling rollback acceptance | Capture both replica IDs, the same durable command and one mutation. Verify rollback preserves incident, outbox, target and migration state. | Phase 8 follow-up |

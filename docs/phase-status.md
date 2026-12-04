@@ -1,5 +1,12 @@
 # Phase Status
 
+## Phase 8 — partial
+
+The HA overlay is deployed and active API failover was measured. The platform has a
+local availability SLO, a worker dead-man's switch, and Section 14B alert rules.
+The worker and Collector recovered in local interruption experiments. Full internal
+acceptance remains open. See [Phase 8 validation](verification/phase-8-validation.md).
+
 ## Phase 7.1 — partial
 
 The preservation checkpoint and the deployed development workflow are captured in

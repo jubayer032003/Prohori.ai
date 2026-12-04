@@ -154,3 +154,10 @@ PostgreSQL is unavailable; `/health` remains process liveness.
 ### Deployed remediation demonstration
 
 Use the separate Compose project documented in [Phase 7.1 validation](docs/verification/phase-7.1-validation.md). The main deployment keeps remediation disabled by default.
+
+## Local high-availability deployment
+
+Use the [HA Compose overlay](docs/high-availability.md) for two FastAPI replicas behind HAProxy
+with one worker and shared PostgreSQL. Browse the Platform health panel on the existing
+frontend. See the [validation record](docs/verification/phase-8-validation.md) for measured
+failover, alert behavior and remaining acceptance.

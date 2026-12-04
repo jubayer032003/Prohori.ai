@@ -23,6 +23,7 @@ from prohori.adapters.persistence.models import (
     OutboxRow,
     ServiceRow,
 )
+from prohori.adapters.persistence.platform import PlatformStore
 from prohori.adapters.persistence.reliability_models import EvaluationRow
 from prohori.adapters.persistence.remediation import RemediationSagaRow, SqlRemediationSaga
 from prohori.adapters.persistence.safety import (
@@ -525,6 +526,18 @@ async def test_remediation_saga_conditional_sync_compensation_and_closure(run, c
     )
     assert closed["status"] == "completed"
     assert (await saga.reliability.store.incident(incident))["status"] == "RESOLVED"
+    if case == "recovery":
+        revision = closed["applied_revision"]
+        with pytest.raises(ValueError, match="supplied revision"):
+            await saga.demonstrate_controller(saga_id, "wrong", recover=False)
+        await saga.demonstrate_controller(saga_id, revision, recover=False)
+        assert (await PlatformStore(database).snapshot())[
+            "simulated_controller_reverted_actions"
+        ] == 1
+        await saga.demonstrate_controller(saga_id, revision, recover=True)
+        assert (await PlatformStore(database).snapshot())[
+            "simulated_controller_reverted_actions"
+        ] == 0
 
 
 @pytest.mark.parametrize(

@@ -56,3 +56,8 @@ $env:TELEMETRY_INTEGRATION = '1'
 # Set TEST_DATABASE_URL to the isolated PostgreSQL database.
 .venv/Scripts/python.exe -m pytest -s -q
 ```
+
+The HA overlay runs the same scheduled monitor with a separately observable worker.
+The [platform observations](platform-observability.md) cover freshness and operator
+notification backlog. [Phase 8 validation](verification/phase-8-validation.md) records
+the two-service pilot, worker interruption and Collector recovery.

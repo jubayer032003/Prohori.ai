@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     )
 
     environment: str = "development"
+    instance_id: str = Field(default="api-local", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
+    strict_readiness: bool = False
+    platform_ha: bool = False
+    simulator_faults_enabled: bool = False
+    platform_slo_target: float = Field(default=0.999, gt=0, lt=1)
     database_url: str = "postgresql+asyncpg://prohori:prohori@localhost:5432/prohori"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
     autonomy_level: AutonomyLevel = AutonomyLevel.L0_OBSERVE

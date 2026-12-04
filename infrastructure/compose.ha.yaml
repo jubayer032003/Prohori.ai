@@ -1,0 +1,53 @@
+# Layer over compose.yaml. Run the migration job once before starting the replicas.
+services:
+  backend:
+    ports: !reset []
+    environment:
+      PROHORI_INSTANCE_ID: api-a
+      PROHORI_PLATFORM_HA: "true"
+      PROHORI_STRICT_READINESS: "true"
+  backend-b:
+    extends:
+      file: compose.yaml
+      service: backend
+    ports: !reset []
+    environment:
+      PROHORI_INSTANCE_ID: api-b
+      PROHORI_PLATFORM_HA: "true"
+      PROHORI_STRICT_READINESS: "true"
+  worker:
+    environment:
+      PROHORI_STRICT_READINESS: "true"
+  migrate:
+    extends:
+      file: compose.yaml
+      service: backend
+    profiles: [maintenance]
+    ports: !reset []
+    healthcheck:
+      disable: true
+    command: ["python", "-m", "prohori.worker.migrate"]
+    restart: "no"
+  haproxy:
+    image: haproxy:3.2.10-alpine
+    volumes:
+      - ./infrastructure/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+  frontend:
+    depends_on: !override
+      haproxy:
+        condition: service_started
+    volumes:
+      - ./infrastructure/haproxy/frontend.conf:/etc/nginx/conf.d/default.conf:ro
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    command: ["--config.file=/etc/blackbox/config.yml"]
+    volumes:
+      - ./infrastructure/prometheus/blackbox.yml:/etc/blackbox/config.yml:ro
+    restart: unless-stopped
+  prometheus:
+    volumes:
+      - ./infrastructure/prometheus/ha.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/prometheus/platform.rules.yml:/etc/prometheus/platform.rules.yml:ro

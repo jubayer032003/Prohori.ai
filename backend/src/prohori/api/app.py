@@ -2,6 +2,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,8 +10,12 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from sqlalchemy.exc import SQLAlchemyError
 
 from prohori.adapters.persistence import Database, SqlServiceRepository
+from prohori.adapters.persistence.alert_grouping import recent_alert_groups
+from prohori.adapters.persistence.platform import PlatformStore
+from prohori.adapters.telemetry.operational import OperationalTelemetry
 from prohori.api.agent import router as agent_router
 from prohori.api.investigation import router as investigation_router
+from prohori.api.platform import exposition, platform_status
 from prohori.api.reliability import router as reliability_router
 from prohori.api.remediation import router as remediation_router
 from prohori.api.safety import router as safety_router
@@ -33,14 +38,21 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     resolved = settings or get_settings()
     container = build_container(resolved, database)
     resolved_database = container.database
+    platform = PlatformStore(resolved_database)
+    operational = OperationalTelemetry(
+        resolved.otlp_http_endpoint, "prohori-api", resolved.instance_id
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.database = resolved_database
         app.state.telemetry = container.telemetry
         app.state.replay = container.replay
-        yield
-        await resolved_database.close()
+        try:
+            async with operational.running():
+                yield
+        finally:
+            await resolved_database.close()
 
     app = FastAPI(
         title="PROHORI.AI API",
@@ -69,11 +81,21 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @app.middleware("http")
     async def observe_requests(request: Request, call_next):
         started = time.monotonic()
-        response = await call_next(request)
-        path = getattr(request.scope.get("route"), "path", "unmatched")
-        API_LATENCY.labels(path).observe(time.monotonic() - started)
-        API_REQUESTS.labels(request.method, path, response.status_code).inc()
-        return response
+        timestamp = time.time_ns()
+        response_code = 500
+        try:
+            response = await call_next(request)
+            response.headers["X-Prohori-Instance"] = resolved.instance_id
+            response_code = response.status_code
+            return response
+        finally:
+            path = getattr(request.scope.get("route"), "path", "unmatched")
+            API_LATENCY.labels(path).observe(time.monotonic() - started)
+            API_REQUESTS.labels(request.method, path, response_code).inc()
+            if path.startswith("/api/"):
+                operational.record(
+                    f"{request.method} {path}", timestamp, "error" if response_code >= 500 else "ok"
+                )
 
     @app.get("/metrics", include_in_schema=False)
     async def prometheus_metrics() -> Response:
@@ -84,7 +106,13 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 agent_metrics = "".join(
                     f"prohori_agent_{key} {value}\n" for key, value in values.items()
                 ).encode()
-        return Response(generate_latest() + agent_metrics, media_type=CONTENT_TYPE_LATEST)
+        platform_metrics = b""
+        with suppress(SQLAlchemyError, TimeoutError, OSError):
+            async with asyncio.timeout(0.7):
+                platform_metrics = exposition(await platform.snapshot())
+        return Response(
+            generate_latest() + agent_metrics + platform_metrics, media_type=CONTENT_TYPE_LATEST
+        )
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
@@ -97,10 +125,14 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         responses={503: {"model": ReadinessResponse}},
     )
     async def ready(request: Request) -> ReadinessResponse:
-        database_ready = await request.app.state.database.ready()
+        if resolved.strict_readiness:
+            database_state = await resolved_database.schema_status()
+        else:
+            database_state = "ready" if await resolved_database.ready() else "unavailable"
+        database_ready = database_state == "ready"
         response = ReadinessResponse(
             ready=database_ready,
-            dependencies={"database": "ready" if database_ready else "unavailable"},
+            dependencies={"database": database_state},
         )
         if not database_ready:
             raise HTTPException(
@@ -108,6 +140,24 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 detail=response.model_dump(),
             )
         return response
+
+    @app.get("/api/v1/platform/health", tags=["system"])
+    async def infrastructure_health() -> dict:
+        return await platform_status(
+            platform,
+            container,
+            resolved.prometheus_url,
+            resolved.platform_ha,
+            resolved.platform_slo_target,
+        )
+
+    @app.get("/api/v1/platform/alert-groups", tags=["system"])
+    async def alert_groups() -> dict:
+        try:
+            async with asyncio.timeout(2):
+                return await recent_alert_groups(resolved_database, datetime.now(UTC))
+        except (SQLAlchemyError, TimeoutError) as exc:
+            raise HTTPException(status_code=503, detail="Alert grouping unavailable") from exc
 
     @app.get("/api/v1/services", response_model=list[ServiceResponse], tags=["catalog"])
     async def services(request: Request) -> list[ServiceResponse]:

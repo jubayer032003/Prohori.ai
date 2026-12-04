@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 from datetime import UTC, datetime
 from typing import Any
@@ -211,6 +212,22 @@ class TelemetryGateway:
             },
         )
         return self._result("tempo", query, data.get("traces", []))
+
+    async def exact_replay_traces(self, identities: tuple[str, ...]) -> list[dict]:
+        async def fetch(trace_id):
+            if len(trace_id) != 32 or any(char not in "0123456789abcdef" for char in trace_id):
+                return None
+            locator = f"/api/traces/{trace_id}"
+            try:
+                data = await self._get(f"{self.settings.tempo_url}{locator}")
+            except httpx.HTTPError:
+                return None
+            batches = data.get("batches", data.get("resourceSpans", []))
+            return {"traceID": trace_id, "locator": locator} if batches else None
+
+        return [
+            item for item in await asyncio.gather(*(fetch(value) for value in identities)) if item
+        ]
 
     def _fixture(self, kind: str, service_id: str) -> dict[str, Any]:
         fixture = FixtureLoader(self.settings.fixture_root).load("scenario-a")

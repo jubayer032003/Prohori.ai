@@ -28,3 +28,8 @@ high-cardinality incident or session labels.
 At a checkpoint, approve or reject the proposal, select a supported attribution correction, or ask
 for more evidence. Reviews are versioned and authenticated. Emergency stop pauses a claimed session
 at the next checked boundary and immediately enforces effective L0.
+
+Both HA API replicas read the same agent controls, durable trajectory and provider budgets.
+Use the platform health view to inspect worker freshness. Provider configuration alone does
+not establish provider availability. Existing fault-adapter tests exercise degraded behavior
+without consuming live inference quota.

@@ -1,0 +1,36 @@
+groups:
+  - name: prohori-platform
+    rules:
+      - record: prohori_platform_probe_availability_1h
+        expr: avg_over_time(probe_success{job="platform-probe"}[1h])
+      - record: prohori_platform_probe_coverage_1h
+        expr: clamp_max(count_over_time(probe_success{job="platform-probe"}[1h]) / 360, 1)
+      - record: prohori_platform_probe_eligible_1h
+        expr: count_over_time(probe_success{job="platform-probe"}[1h])
+      - alert: ProhoriPageBurn
+        expr: |
+          max by (service, policy, tier) (prohori_slo_tier_triggered{tier=~"1|2"}) == 1
+          and on (service, policy)
+          (time() - max by (service, policy) (prohori_slo_evaluated_at_seconds) < 300)
+        labels:
+          severity: page
+        annotations:
+          summary: Workload indicator crossed a configured page burn threshold
+          runbook: docs/operational-runbooks.md#prohoripageburn
+      - alert: ProhoriWorkerStalledOrActionQueueOld
+        expr: |
+          (time() - max(prohori_worker_heartbeat_timestamp_seconds) > 45)
+          or absent_over_time(prohori_worker_heartbeat_timestamp_seconds[45s])
+          or max(prohori_action_queue_oldest_age_seconds) > 120
+        labels:
+          severity: page
+        annotations:
+          summary: Worker heartbeat is stale or missing, or an action is waiting too long
+          runbook: docs/operational-runbooks.md#prohoriworkerstalledoractionqueueold
+      - alert: ProhoriControllerRevertedAction
+        expr: max(prohori_simulated_controller_reverted_actions) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: Applied state no longer matches a previously synchronized action and its controller reports reversion
+          runbook: docs/operational-runbooks.md#prohoricontrollerrevertedaction

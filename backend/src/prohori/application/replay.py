@@ -19,6 +19,10 @@ def _stable(prefix: str, value: str) -> str:
     return f"{prefix}-{hashlib.sha256(value.encode()).hexdigest()[:24]}"
 
 
+class ReplayKeyConflict(Exception):
+    pass
+
+
 class ReplayService:
     def __init__(self, database: Database, settings: Settings) -> None:
         self.database = database
@@ -28,27 +32,34 @@ class ReplayService:
     async def create(self, scenario_id: str, idempotency_key: str) -> ReplaySessionRow:
         fixture = self.loader.load(scenario_id)
         async with self.database.session() as session, session.begin():
-            existing = await session.scalar(
+            statement = (
+                insert(ReplaySessionRow)
+                .values(
+                    id=f"replay-{uuid4().hex}",
+                    scenario_id=scenario_id,
+                    idempotency_key=idempotency_key,
+                    status="ready",
+                    manifest_checksum=fixture.report.checksum,
+                    checkpoint=0,
+                    emitted_count=0,
+                    created_at=datetime.now(UTC),
+                    payload={
+                        "provenance": fixture.manifest["provenance"],
+                        "manifest": fixture.manifest,
+                    },
+                )
+                .on_conflict_do_nothing(index_elements=[ReplaySessionRow.idempotency_key])
+                .returning(ReplaySessionRow)
+            )
+            row = await session.scalar(statement)
+            if row is not None:
+                return row
+            row = await session.scalar(
                 select(ReplaySessionRow).where(ReplaySessionRow.idempotency_key == idempotency_key)
             )
-            if existing is not None:
-                return existing
-            row = ReplaySessionRow(
-                id=f"replay-{uuid4().hex}",
-                scenario_id=scenario_id,
-                idempotency_key=idempotency_key,
-                status="ready",
-                manifest_checksum=fixture.report.checksum,
-                checkpoint=0,
-                emitted_count=0,
-                created_at=datetime.now(UTC),
-                payload={
-                    "provenance": fixture.manifest["provenance"],
-                    "manifest": fixture.manifest,
-                },
-            )
-            session.add(row)
-        return row
+            if row.scenario_id != scenario_id:
+                raise ReplayKeyConflict("Idempotency key was used for a different replay scenario")
+            return row
 
     async def list(self) -> list[ReplaySessionRow]:
         async with self.database.session() as session:

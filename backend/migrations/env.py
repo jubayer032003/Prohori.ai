@@ -2,7 +2,7 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from prohori.adapters.persistence.models import Base
@@ -40,6 +40,9 @@ async def run_async_migrations() -> None:
         poolclass=pool.NullPool,
     )
     async with connectable.connect() as connection:
+        if config.attributes.get("coordinate"):
+            await connection.execute(text("SELECT pg_advisory_lock(613332409581)"))
+            await connection.commit()
         await connection.run_sync(do_run_migrations)
     await connectable.dispose()
 

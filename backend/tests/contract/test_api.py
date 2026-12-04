@@ -47,3 +47,17 @@ def test_slo_endpoint_exposes_part_two_corrected_policy() -> None:
     body = response.json()
     assert body["corrected_specification"] is True
     assert len(body["burn_rate_tiers"]) == 4
+
+
+def test_strict_readiness_rejects_pending_schema_and_identifies_replica() -> None:
+    class MigratingDatabase(UnavailableDatabase):
+        async def schema_status(self) -> str:
+            return "migration_required"
+
+    settings = Settings(_env_file=None, strict_readiness=True, instance_id="test-replica")
+    with TestClient(create_app(settings, MigratingDatabase())) as api:
+        assert api.get("/health").status_code == 200
+        response = api.get("/ready")
+    assert response.status_code == 503
+    assert response.headers["X-Prohori-Instance"] == "test-replica"
+    assert response.json()["detail"]["dependencies"] == {"database": "migration_required"}

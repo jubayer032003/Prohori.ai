@@ -6,9 +6,11 @@ from typing import Any
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from prohori.adapters.fixtures.loader import FixtureLoader
-from prohori.adapters.persistence.models import EvidenceRow
+from prohori.adapters.persistence.models import EvidenceRow, ObservationRow
+from prohori.application.replay import ReplayKeyConflict
 
 router = APIRouter(prefix="/api/v1", tags=["telemetry"])
 
@@ -87,7 +89,35 @@ async def traces(
 ) -> dict[str, Any]:
     start, end = _window(minutes)
     try:
-        return await request.app.state.telemetry.traces(service_id, start, end)
+        gateway = request.app.state.telemetry
+        result = await gateway.traces(service_id, start, end)
+        if result["items"] or result["source"] != "tempo":
+            return result
+        try:
+            async with request.app.state.database.session() as session:
+                records = await session.scalars(
+                    select(ObservationRow.payload["emitted_trace_id"].astext)
+                    .where(
+                        ObservationRow.service_id == service_id,
+                        ObservationRow.observation_type == "trace",
+                        ObservationRow.observed_at.between(start, end),
+                        ObservationRow.payload["emitted_trace_id"].astext.is_not(None),
+                    )
+                    .order_by(ObservationRow.observed_at.desc())
+                    .limit(3)
+                )
+                identities = tuple(dict.fromkeys(records))
+        except SQLAlchemyError:
+            return result
+        found = await gateway.exact_replay_traces(identities)
+        if found:
+            result = result | {
+                "items": found,
+                "provenance": "fixture-replay",
+                "query_mode": "exact_id",
+                "gaps": [{"source": "tempo", "reason": "service search empty", "retryable": True}],
+            }
+        return result
     except Exception as exc:
         return {
             "source": "tempo",
@@ -109,6 +139,8 @@ async def create_replay(
 ) -> dict[str, Any]:
     try:
         return _session(await request.app.state.replay.create(payload.scenario_id, idempotency_key))
+    except ReplayKeyConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

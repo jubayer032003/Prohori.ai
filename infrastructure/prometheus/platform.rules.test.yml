@@ -1,0 +1,45 @@
+rule_files:
+  - platform.rules.yml
+evaluation_interval: 10s
+tests:
+  - interval: 10s
+    input_series:
+      - series: 'prohori_slo_tier_triggered{instance="api-a",service="gateway-edge",policy="p",tier="1"}'
+        values: '0 1 1 0 0 0'
+      - series: 'prohori_slo_evaluated_at_seconds{instance="api-b",service="gateway-edge",policy="p"}'
+        values: '0 10 20 30 40 50'
+      - series: 'prohori_worker_heartbeat_timestamp_seconds{instance="api-a"}'
+        values: '0 0 0 0 0 0 60 70'
+      - series: 'prohori_simulated_controller_reverted_actions{instance="api-b"}'
+        values: '0 0 1 1 0 0'
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: ProhoriPageBurn
+        exp_alerts:
+          - exp_labels: {service: gateway-edge, policy: p, tier: '1', severity: page}
+            exp_annotations:
+              summary: Workload indicator crossed a configured page burn threshold
+              runbook: docs/operational-runbooks.md#prohoripageburn
+      - eval_time: 30s
+        alertname: ProhoriPageBurn
+        exp_alerts: []
+      - eval_time: 50s
+        alertname: ProhoriWorkerStalledOrActionQueueOld
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: Worker heartbeat is stale or missing, or an action is waiting too long
+              runbook: docs/operational-runbooks.md#prohoriworkerstalledoractionqueueold
+      - eval_time: 60s
+        alertname: ProhoriWorkerStalledOrActionQueueOld
+        exp_alerts: []
+      - eval_time: 20s
+        alertname: ProhoriControllerRevertedAction
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: Applied state no longer matches a previously synchronized action and its controller reports reversion
+              runbook: docs/operational-runbooks.md#prohoricontrollerrevertedaction
+      - eval_time: 40s
+        alertname: ProhoriControllerRevertedAction
+        exp_alerts: []

@@ -47,3 +47,9 @@ Run architecture and unit tests for every backend change, and lint/typecheck/bui
 ## Status and definition of done
 
 Update `docs/requirements-matrix.md` and `docs/phase-status.md` when capability status changes. Use only **implemented**, **partial**, **planned**, or **blocked**, backed by a test or named limitation. A phase is done only when its scoped behavior is implemented, relevant tests pass, docs and migration/config changes are current, startup paths work where dependencies exist, and remaining gaps are recorded. “Proposed,” mocked UI, or a fixture file alone is not implemented behavior.
+
+## Phase 8 deployment
+
+Use the coordinated migration job with the HA overlay before starting the replicas. Keep
+operator state and all execution authority in the shared database. Exercise component
+faults in local development and keep the main simulator disabled by default.
