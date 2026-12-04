@@ -3,7 +3,6 @@ import type { PropsWithChildren } from "react";
 const navigation = [
   "Overview",
   "Service Mesh",
-  "Recovery",
   "Audit History",
   "Scenario Lab",
   "Settings",
@@ -36,6 +35,7 @@ export function AppShell({ children }: PropsWithChildren) {
           <a href="#investigations" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Investigations</a>
           <a href="#agent" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">AI Agent</a>
           <a href="#safety" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Operational safety</a>
+          <a href="#remediation" className="block rounded-md px-3 py-2.5 text-sm text-emerald-300">Remediation</a>
         </nav>
       </aside>
       <main className="lg:pl-64">

@@ -3,11 +3,13 @@ import json
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from secrets import token_urlsafe
 from uuid import uuid4
 
 import httpx
 import pytest
 import pytest_asyncio
+from pydantic import SecretStr
 from sqlalchemy import delete, select
 
 from prohori.adapters.persistence.agent_models import AgentSessionRow
@@ -17,21 +19,26 @@ from prohori.adapters.persistence.models import (
     IncidentProjectionRow,
     IncidentRow,
     InvestigationRow,
+    ObservationRow,
     OutboxRow,
     ServiceRow,
 )
 from prohori.adapters.persistence.reliability_models import EvaluationRow
+from prohori.adapters.persistence.remediation import RemediationSagaRow, SqlRemediationSaga
 from prohori.adapters.persistence.safety import (
     LocalTargetState,
     SafetyProposalRow,
     SqlSafetyAuthority,
 )
+from prohori.adapters.persistence.simulated_targets import SimulatedTargetRow, SqlSimulatedTargets
 from prohori.adapters.reasoning.providers import (
     FaultReasoning,
     GroqReasoning,
     OpenAIReasoning,
     RulesReasoning,
 )
+from prohori.api.app import create_app
+from prohori.application.agent.tools import fingerprint
 from prohori.application.investigation import Review
 from prohori.bootstrap import build_container
 from prohori.config import Settings
@@ -192,6 +199,16 @@ async def run(request):
             proposals = select(SafetyProposalRow.id).where(
                 SafetyProposalRow.incident_id == incident
             )
+            saga_ids = select(RemediationSagaRow.id).where(
+                RemediationSagaRow.proposal_id.in_(proposals)
+            )
+            target_ids = list(
+                await session.scalars(
+                    select(RemediationSagaRow.target_id).where(
+                        RemediationSagaRow.proposal_id.in_(proposals)
+                    )
+                )
+            )
             bound = (incident, investigation)
             for model in (OutboxRow, EventStoreRow):
                 await session.execute(
@@ -199,10 +216,17 @@ async def run(request):
                         model.aggregate_id.in_(agents)
                         | model.aggregate_id.in_(bound)
                         | model.aggregate_id.in_(proposals)
+                        | model.aggregate_id.in_(saga_ids)
                     )
                 )
             await session.execute(
                 delete(AgentSessionRow).where(AgentSessionRow.incident_id == incident)
+            )
+            await session.execute(
+                delete(RemediationSagaRow).where(RemediationSagaRow.proposal_id.in_(proposals))
+            )
+            await session.execute(
+                delete(SimulatedTargetRow).where(SimulatedTargetRow.id.in_(target_ids))
             )
             await session.execute(
                 delete(SafetyProposalRow).where(SafetyProposalRow.incident_id == incident)
@@ -216,6 +240,13 @@ async def run(request):
             await session.execute(delete(IncidentRow).where(IncidentRow.id == incident))
             await session.execute(delete(EvaluationRow).where(EvaluationRow.id == evaluation_id))
             await session.execute(delete(EvidenceRow).where(EvidenceRow.id == log_id))
+            observations = select(ObservationRow.id).where(ObservationRow.service_id == service)
+            await session.execute(
+                delete(EvidenceRow).where(EvidenceRow.observation_id.in_(observations))
+            )
+            await session.execute(
+                delete(ObservationRow).where(ObservationRow.service_id == service)
+            )
             await session.execute(delete(ServiceRow).where(ServiceRow.id == service))
         await container.database.close()
 
@@ -227,6 +258,258 @@ async def advance(agent, identity, limit=18):
         if row["state"] not in {"queued", "running"}:
             return row
     pytest.fail("Agent did not stop within expected budget")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "recovery",
+        "controller_failure",
+        "kill_switch",
+        "revision_changed",
+        "blind_spot",
+        "sustaining_failure",
+        "gray_failure",
+    ],
+)
+async def test_remediation_saga_conditional_sync_compensation_and_closure(run, case):
+    agent, identity, _, clock, database = run
+    job = await agent.store.get(identity)
+    incident = job["incident_id"]
+    report = await agent.investigations.store.get(job["investigation_id"])
+    await agent.investigations.review(
+        incident,
+        Review(
+            report["version"],
+            "confirm",
+            None,
+            "test",
+            "operator",
+            "Verified the exact incident attribution",
+            uuid4().hex,
+            False,
+        ),
+    )
+    controls = await agent.store.controls(AutonomyLevel.L0_OBSERVE)
+    await agent.store.change_controls(
+        controls["version"],
+        AutonomyLevel.L2_APPROVAL,
+        False,
+        "test",
+        uuid4().hex,
+        False,
+        clock.now(),
+    )
+    target = report["correlation"]["changes"][0]["object"]
+    service = target["service"]
+    initial = {
+        "spec": {
+            "trafficPolicy": {
+                "connectionPool": {"tcp": {"maxConnections": 2, "unrelated": "retain"}}
+            }
+        }
+    }
+    simulator = SqlSimulatedTargets(database, clock)
+    await simulator.seed(
+        target,
+        initial,
+        "initial",
+        clock.now() - timedelta(hours=1),
+        sync_failure=case == "controller_failure",
+    )
+    safety = SqlSafetyAuthority(
+        database, simulator, clock, recency_minutes=30, age_seconds=120, ttl_seconds=300
+    )
+    proposal = await safety.start(incident, "test", uuid4().hex, False)
+    approved = await safety.update(
+        proposal["id"],
+        version=proposal["version"],
+        action="approve",
+        key=uuid4().hex,
+        actor="test",
+        rationale="Approve exact field restoration",
+    )
+    assert approved["decision"]["authorization"]["provenance"] == "postgres-simulated"
+    reliability = build_container(
+        Settings(database_url=os.environ["TEST_DATABASE_URL"], reasoning_provider="rules"),
+        database=database,
+    ).reliability
+    saga = SqlRemediationSaga(database, safety, simulator, reliability, clock, 60)
+    queued, duplicate = await asyncio.gather(
+        *(saga.enqueue(proposal["id"], "test", False) for _ in range(2))
+    )
+    assert queued["id"] == duplicate["id"]
+    saga_id = queued["id"]
+    if case == "recovery":
+        token = token_urlsafe(32)
+        app = create_app(
+            Settings(
+                database_url=os.environ["TEST_DATABASE_URL"],
+                reasoning_provider="rules",
+                remediation_simulator_enabled=True,
+                investigation_demo_token=SecretStr(token),
+            ),
+            database=database,
+        )
+        async with httpx.AsyncClient(
+            base_url="http://test", transport=httpx.ASGITransport(app=app)
+        ) as client:
+            endpoint = f"/api/v1/remediation/authorizations/{proposal['id']}/execute"
+            headers = {"Idempotency-Key": uuid4().hex}
+            assert (await client.post(endpoint, headers=headers, json={})).status_code == 403
+            headers["X-Operator-Token"] = token
+            assert (
+                await client.post(endpoint, headers=headers, json={"approved": True})
+            ).status_code == 422
+            accepted = await client.post(endpoint, headers=headers, json={})
+            assert accepted.status_code == 202 and accepted.json()["id"] == saga_id
+    await saga.work_once()
+    assert (await saga.detail(saga_id))["status"] == "waiting_for_review"
+    await saga.review(
+        saga_id,
+        queued["version"],
+        "approve",
+        "test",
+        "Reviewed exact isolated diff",
+        uuid4().hex,
+        False,
+    )
+    await saga.work_once()
+    assert (await saga.detail(saga_id))["status"] == "waiting_for_sync"
+    async with database.session() as session:
+        staged = await session.get(SimulatedTargetRow, fingerprint(target))
+        assert staged.revision == "initial" and staged.data["desired"] != staged.data["applied"]
+    if case == "kill_switch":
+        controls = await agent.store.controls(AutonomyLevel.L0_OBSERVE)
+        await agent.store.change_controls(
+            controls["version"], None, True, "test", uuid4().hex, False, clock.now()
+        )
+    if case == "revision_changed":
+        async with database.session() as session, session.begin():
+            row = await session.get(SimulatedTargetRow, fingerprint(target), with_for_update=True)
+            row.revision = "concurrent"
+    clock.time += timedelta(seconds=3)
+    # A fresh coordinator resumes the committed step after a worker restart.
+    saga = SqlRemediationSaga(database, safety, simulator, saga.reliability, clock, 60)
+    await saga.work_once()
+    synced = await saga.detail(saga_id)
+    if case in {"controller_failure", "kill_switch", "revision_changed"}:
+        assert synced["status"] == ("compensated" if case == "controller_failure" else "blocked")
+        async with database.session() as session:
+            target_row = await session.get(SimulatedTargetRow, fingerprint(target))
+            assert target_row.data["applied"] == initial
+            if case == "controller_failure":
+                assert (
+                    target_row.data["desired"] == initial and target_row.data["owner_saga"] is None
+                )
+        return
+    assert synced["status"] == "verifying" and synced["applied_revision"] != "initial"
+    async with database.session() as session:
+        changed = await session.get(SimulatedTargetRow, fingerprint(target))
+        assert changed.data["applied"]["spec"]["trafficPolicy"]["connectionPool"]["tcp"] == {
+            "maxConnections": 20,
+            "unrelated": "retain",
+        }
+    with pytest.raises(ValueError, match="verified_recovery_required"):
+        await saga.review(
+            saga_id,
+            synced["version"],
+            "close",
+            "test",
+            "Close only after the hold",
+            uuid4().hex,
+            False,
+        )
+    applied = clock.now()
+    clock.time += timedelta(seconds=60)
+    if case in {"recovery", "sustaining_failure", "gray_failure"}:
+        async with database.session() as session, session.begin():
+            observations = [("coverage", clock.now(), {"route": "*", "complete_seconds": 60})]
+            observations.extend(
+                (
+                    "request",
+                    applied + timedelta(seconds=30),
+                    {
+                        "route": "ledger-write",
+                        "request_id": f"healthy-{index}",
+                        "attempt_number": 2 if case == "sustaining_failure" else 1,
+                        "final": True,
+                        "outcome": "error" if case == "sustaining_failure" else "success",
+                        "latency_ms": 5_000 if case == "gray_failure" else 25,
+                    },
+                )
+                for index in range(120)
+            )
+            if case == "sustaining_failure":
+                observations.extend(
+                    (
+                        "request",
+                        at - timedelta(seconds=1),
+                        attrs | {"attempt_number": 1, "final": False},
+                    )
+                    for kind, at, attrs in tuple(observations)
+                    if kind == "request"
+                )
+            for kind, at, attributes in observations:
+                reference = uuid4().hex
+                session.add(
+                    ObservationRow(
+                        id=reference,
+                        service_id=service,
+                        observation_type=kind,
+                        observed_at=at,
+                        deduplication_key=reference,
+                        payload={"attributes": attributes},
+                    )
+                )
+                await session.flush()
+                session.add(
+                    EvidenceRow(
+                        id=f"ev-{reference}",
+                        observation_id=reference,
+                        source="test-development",
+                        evidence_type=kind,
+                        locator="simulated hold",
+                        payload={},
+                        occurred_at=at,
+                    )
+                )
+    await saga.work_once()
+    verified = await saga.detail(saga_id)
+    if case == "blind_spot":
+        assert (
+            verified["status"] == "verifying"
+            and verified["verification"]["status"] == "insufficient_evidence"
+        )
+        clock.time += timedelta(minutes=10)
+        await saga.work_once()
+        assert (await saga.detail(saga_id))["status"] == "needs_review"
+        assert (await saga.reliability.store.incident(incident))["status"] == "ESCALATED"
+        return
+    if case in {"sustaining_failure", "gray_failure"}:
+        decision = verified["verification"]
+        assert verified["status"] == "verifying"
+        assert decision["status"] == "cause_removed_symptoms_persist", decision
+        assert decision["cause_removed"] is True and decision["symptoms_resolved"] is False
+        if case == "sustaining_failure":
+            assert decision["sustaining_mechanism"] == "retry_amplification"
+            assert decision["window"]["failed"] == 120
+        else:
+            assert decision["window"]["sli"] == "1"
+        assert (await saga.reliability.store.incident(incident))["status"] == "VERIFYING"
+        return
+    assert verified["status"] == "verified", verified.get("verification")
+    closed = await saga.review(
+        saga_id,
+        verified["version"],
+        "close",
+        "test",
+        "Verified recorded recovery hold",
+        uuid4().hex,
+        False,
+    )
+    assert closed["status"] == "completed"
+    assert (await saga.reliability.store.incident(incident))["status"] == "RESOLVED"
 
 
 @pytest.mark.parametrize(

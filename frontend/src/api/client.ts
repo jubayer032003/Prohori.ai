@@ -28,6 +28,11 @@ async function post<T>(path: string, body: unknown, method = "POST", extraHeader
 }
 
 export const api = {
+  remediationStatus: () => request<{ enabled: boolean; provenance: string }>("/api/v1/remediation/status"),
+  remediationSagas: () => request<import("../types/remediation").Saga[]>("/api/v1/remediation/sagas"),
+  remediationSaga: (id: string) => request<import("../types/remediation").Saga>(`/api/v1/remediation/sagas/${encodeURIComponent(id)}`),
+  remediationStart: (id: string, token: string) => post<import("../types/remediation").Saga>(`/api/v1/remediation/authorizations/${encodeURIComponent(id)}/execute`, {}, "POST", { "X-Operator-Token": token }),
+  remediationReview: (id: string, payload: unknown, token: string) => post<import("../types/remediation").Saga>(`/api/v1/remediation/sagas/${encodeURIComponent(id)}/review`, payload, "POST", { "X-Operator-Token": token }),
   safetyEvaluations: () => request<import("../types/safety").SafetyEvaluation[]>("/api/v1/safety/evaluations"),
   safetyHistory: (id: string) => request<import("../types/safety").SafetyEvaluation & { history: Array<{ type: string; at: string; version: number; status: string }> }>(`/api/v1/safety/evaluations/${encodeURIComponent(id)}`),
   safetyProposal: (incident: string, token: string) => post(`/api/v1/incidents/${encodeURIComponent(incident)}/remediation-proposals`, {}, "POST", { "X-Operator-Token": token }),

@@ -1,0 +1,463 @@
+import asyncio
+from dataclasses import asdict
+from datetime import datetime, timedelta
+from uuid import uuid4
+
+from sqlalchemy import DateTime, ForeignKey, Integer, String, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from prohori.adapters.persistence.agent_models import AgentBase, AgentControlRow
+from prohori.adapters.persistence.models import (
+    EventStoreRow,
+    IncidentProjectionRow,
+    IncidentRow,
+    InvestigationRow,
+)
+from prohori.adapters.persistence.reliability import SqlReliabilityStore
+from prohori.adapters.persistence.safety import SafetyProposalRow
+from prohori.adapters.persistence.simulated_targets import SimulatedTargetRow, value_at
+from prohori.application.agent.tools import ToolRefusal, fingerprint, sanitize
+from prohori.domain.lifecycle.incident import IncidentStatus, transition
+from prohori.domain.remediation import assess_recovery, restore_fields
+
+
+class RemediationSagaRow(AgentBase):
+    __tablename__ = "remediation_sagas"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    proposal_id: Mapped[str] = mapped_column(
+        ForeignKey(SafetyProposalRow.__table__.c.id), unique=True
+    )
+    target_id: Mapped[str] = mapped_column(ForeignKey(SimulatedTargetRow.__table__.c.id))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(40), index=True)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    data: Mapped[dict] = mapped_column(JSONB)
+
+
+def public(row):
+    return {
+        "id": row.id,
+        "proposal_id": row.proposal_id,
+        "version": row.version,
+        "status": row.status,
+        **{key: item for key, item in row.data.items() if key != "commands"},
+    }
+
+
+class SqlRemediationSaga:
+    def __init__(self, database, safety, simulator, reliability, clock, hold_seconds):
+        self.database, self.safety, self.simulator, self.reliability, self.clock = (
+            database,
+            safety,
+            simulator,
+            reliability,
+            clock,
+        )
+        self.hold_seconds = hold_seconds
+
+    @staticmethod
+    def _event(session, row, kind, now, details):
+        row.version += 1
+        SqlReliabilityStore._event(
+            session,
+            row.id,
+            row.version,
+            kind,
+            now,
+            {
+                "status": row.status,
+                "command_digest": row.data["authorization"]["action_digest"],
+                **details,
+            },
+            row.data["authorization"]["incident_id"],
+        )
+
+    async def enqueue(self, proposal_id, actor, dry_run):
+        async with self.database.session() as session, session.begin():
+            await session.get(AgentControlRow, "global", with_for_update=True)
+            existing = await session.scalar(
+                select(RemediationSagaRow).where(RemediationSagaRow.proposal_id == proposal_id)
+            )
+            if existing:
+                return public(existing)
+            action = await self.safety.command_in(session, proposal_id, self.simulator)
+            proposal = await session.get(SafetyProposalRow, proposal_id)
+            investigation = await session.get(
+                InvestigationRow, proposal.data["proposal"]["investigation_id"]
+            )
+            baseline = investigation.data["context"]["evaluation"]
+            target_id = fingerprint(action.target)
+            target = await session.get(SimulatedTargetRow, target_id)
+            desired = restore_fields(target.data["applied"], action)
+            now = self.clock.now()
+            row = RemediationSagaRow(
+                id=f"saga-{uuid4().hex}",
+                proposal_id=proposal_id,
+                target_id=target_id,
+                version=0,
+                status="waiting_for_review",
+                due_at=datetime.fromisoformat(action.expires_at),
+                data={
+                    "authorization": asdict(action),
+                    "verification_scope": {
+                        key: baseline[key]
+                        for key in ("service", "route", "replay", "policy_version")
+                    },
+                    "provenance": "postgres-simulated",
+                    "pull_request": {
+                        "kind": "simulated_review",
+                        "status": "pending",
+                        "base": target.revision,
+                        "diff_digest": fingerprint(desired),
+                    },
+                    "commands": {},
+                },
+            )
+            if dry_run:
+                return public(row) | {"dry_run": True}
+            session.add(row)
+            self._event(
+                session,
+                row,
+                "remediation_review_requested",
+                now,
+                {"actor": actor, "pull_request": row.data["pull_request"]},
+            )
+            return public(row)
+
+    async def list(self, limit, offset):
+        async with self.database.session() as session:
+            return [
+                public(row)
+                for row in await session.scalars(
+                    select(RemediationSagaRow)
+                    .order_by(RemediationSagaRow.due_at.desc(), RemediationSagaRow.id)
+                    .limit(limit)
+                    .offset(offset)
+                )
+            ]
+
+    async def detail(self, identity):
+        async with self.database.session() as session:
+            row = await session.get(RemediationSagaRow, identity)
+            if not row:
+                raise LookupError("Saga unavailable")
+            events = await session.scalars(
+                select(EventStoreRow)
+                .where(EventStoreRow.aggregate_id == identity)
+                .order_by(EventStoreRow.aggregate_version)
+                .limit(100)
+            )
+            return public(row) | {
+                "events": [
+                    {
+                        "kind": event.event_type,
+                        "at": event.occurred_at,
+                        "version": event.aggregate_version,
+                        "details": event.payload,
+                    }
+                    for event in events
+                ]
+            }
+
+    async def review(self, identity, version, action, actor, rationale, key, dry_run):
+        async with self.database.session() as session, session.begin():
+            control = await session.get(AgentControlRow, "global", with_for_update=True)
+            row = await session.get(RemediationSagaRow, identity, with_for_update=True)
+            if row is None:
+                raise LookupError("Saga unavailable")
+            digest = fingerprint(key)
+            signature = fingerprint((version, action, actor, rationale))
+            previous = row.data["commands"].get(digest)
+            if previous is not None:
+                if signature != previous:
+                    raise ToolRefusal("idempotency_key_reused")
+                return public(row)
+            if row.version != version:
+                raise ToolRefusal("stale_saga_version")
+            if action == "close":
+                await self._close(session, row, actor, rationale, dry_run)
+            elif action in {"approve", "reject"} and row.status == "waiting_for_review":
+                if action == "approve":
+                    await self._current(session, row)
+                if not dry_run:
+                    row.status = "waiting_for_ci" if action == "approve" else "cancelled"
+                    row.data = row.data | {
+                        "pull_request": row.data["pull_request"]
+                        | {"status": action, "reviewer": actor}
+                    }
+            elif action == "cancel" and row.status in {
+                "waiting_for_review",
+                "waiting_for_ci",
+                "waiting_for_sync",
+                "blocked",
+            }:
+                if not dry_run:
+                    compensated = await self._discard_desired(session, row, control)
+                    row.status = "compensated" if compensated else "cancelled"
+            else:
+                raise ToolRefusal("invalid_saga_transition")
+            if dry_run:
+                return public(row) | {"dry_run": True}
+            now = self.clock.now()
+            row.due_at = now
+            row.data = row.data | {"commands": row.data["commands"] | {digest: signature}}
+            self._event(
+                session,
+                row,
+                f"remediation_operator_{action}",
+                now,
+                {"actor": actor, "rationale": sanitize(rationale)},
+            )
+            return public(row)
+
+    async def _current(self, session, row):
+        current = await self.safety.command_in(session, row.proposal_id, self.simulator)
+        if asdict(current) != row.data["authorization"]:
+            raise ToolRefusal("authorization_changed")
+        return current
+
+    async def _discard_desired(self, session, row, control):
+        target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
+        if target.data["owner_saga"] != row.id:
+            return False
+        if not control or control.data["stopped"] or control.data["autonomy"] not in {"L2", "L3"}:
+            raise ToolRefusal("compensation_control_refused")
+        if target.revision != row.data["authorization"]["revision"] or target.data[
+            "desired_revision"
+        ] != row.data.get("desired_revision"):
+            raise ToolRefusal("compensation_revision_conflict")
+        target.data = target.data | {
+            "desired": target.data["applied"],
+            "desired_revision": target.revision,
+            "owner_saga": None,
+        }
+        return True
+
+    async def work_once(self):
+        now = self.clock.now()
+        async with self.database.session() as session, session.begin():
+            control = await session.get(AgentControlRow, "global", with_for_update=True)
+            row = await session.scalar(
+                select(RemediationSagaRow)
+                .where(
+                    RemediationSagaRow.status.in_(
+                        ("waiting_for_review", "waiting_for_ci", "waiting_for_sync", "verifying")
+                    ),
+                    RemediationSagaRow.due_at <= now,
+                )
+                .order_by(RemediationSagaRow.due_at, RemediationSagaRow.id)
+                .limit(1)
+                .with_for_update(skip_locked=True)
+            )
+            if not row:
+                return
+            if row.status == "waiting_for_review":
+                row.status = "blocked"
+                row.data = row.data | {"reason": "authorization_expired_waiting_for_review"}
+                self._event(
+                    session, row, "remediation_blocked", now, {"reason": row.data["reason"]}
+                )
+                return
+            if row.status == "verifying":
+                await self._verify(session, row, now)
+                return
+            try:
+                action = await self._current(session, row)
+                target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
+                expected = restore_fields(target.data["applied"], action)
+                if fingerprint(expected) != row.data["pull_request"]["diff_digest"]:
+                    raise ToolRefusal("approved_diff_changed")
+                if row.status == "waiting_for_ci":
+                    if target.data["owner_saga"] is not None:
+                        raise ToolRefusal("desired_state_busy")
+                    revision = fingerprint((action.revision, action.action_digest, expected))
+                    target.data = target.data | {
+                        "desired": expected,
+                        "desired_revision": revision,
+                        "owner_saga": row.id,
+                    }
+                    row.data = row.data | {
+                        "desired_revision": revision,
+                        "ci": "passed",
+                        "sync": "pending",
+                    }
+                    row.status, row.due_at = "waiting_for_sync", now + timedelta(seconds=2)
+                    self._event(
+                        session,
+                        row,
+                        "remediation_simulated_merge",
+                        now,
+                        {"revision": revision, "ci": "passed"},
+                    )
+                    return
+                if (
+                    target.data["owner_saga"] != row.id
+                    or target.data["desired"] != expected
+                    or target.data["desired_revision"] != row.data["desired_revision"]
+                ):
+                    raise ToolRefusal("desired_state_changed")
+                if target.data["sync_failure"]:
+                    raise ToolRefusal("controller_reconciliation_failed")
+                # The authorization check and applied-revision change share the target row lock.
+                target.revision = target.data["desired_revision"]
+                target.data = target.data | {
+                    "applied": expected,
+                    "owner_saga": None,
+                    "changed_at": now.isoformat(),
+                }
+                row.status, row.due_at = "verifying", now + timedelta(seconds=self.hold_seconds)
+                row.data = row.data | {
+                    "sync": "applied",
+                    "applied_at": now.isoformat(),
+                    "applied_revision": target.revision,
+                }
+                await self._incident(
+                    session,
+                    row,
+                    (
+                        IncidentStatus.PLANNING,
+                        IncidentStatus.AWAITING_APPROVAL,
+                        IncidentStatus.EXECUTING,
+                        IncidentStatus.VERIFYING,
+                    ),
+                    now,
+                )
+                self._event(
+                    session,
+                    row,
+                    "remediation_simulated_sync_applied",
+                    now,
+                    {"revision": target.revision},
+                )
+            except (ValueError, LookupError) as exc:
+                reason = (
+                    str(exc)
+                    if isinstance(exc, ToolRefusal)
+                    else "configuration_precondition_failed"
+                )
+                compensated = False
+                if row.status == "waiting_for_sync" and control and not control.data["stopped"]:
+                    try:
+                        compensated = await self._discard_desired(session, row, control)
+                    except ToolRefusal as compensation_error:
+                        reason = str(compensation_error)
+                row.status = "compensated" if compensated else "blocked"
+                row.data = row.data | {"reason": reason}
+                self._event(
+                    session,
+                    row,
+                    "remediation_compensated" if compensated else "remediation_blocked",
+                    now,
+                    {"reason": reason},
+                )
+
+    async def _incident(self, session, row, steps, now, closure=None):
+        identity = row.data["authorization"]["incident_id"]
+        incident = await session.get(IncidentRow, identity, with_for_update=True)
+        projection = await session.get(IncidentProjectionRow, identity)
+        for step in steps:
+            transition(
+                IncidentStatus(incident.status),
+                step,
+                verification_recorded=bool(closure),
+                closure_recorded=bool(closure),
+            )
+            incident.status = step.value
+            incident.updated_at = max(incident.updated_at, now)
+            incident.aggregate_version += 1
+            payload = {"status": step.value, "remediation_saga_id": row.id}
+            if closure:
+                payload["closure"] = closure
+            projection.data = projection.data | payload
+            projection.updated_at, projection.projection_version = (
+                incident.updated_at,
+                incident.aggregate_version,
+            )
+            SqlReliabilityStore._event(
+                session,
+                identity,
+                incident.aggregate_version,
+                "incident_remediation_transition",
+                now,
+                payload,
+                row.id,
+            )
+
+    @staticmethod
+    def _cause_applied(target, row):
+        return (
+            target.revision == row.data["applied_revision"]
+            and not target.data["drift"]
+            and target.data["desired_revision"] == target.revision
+            and all(
+                type(value_at(target.data["applied"], tuple(field["path"])))
+                is type(field["before"])
+                and value_at(target.data["applied"], tuple(field["path"])) == field["before"]
+                for field in row.data["authorization"]["fields"]
+            )
+        )
+
+    async def _verify(self, session, row, now):
+        target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
+        applied = datetime.fromisoformat(row.data["applied_at"])
+        # Round up so the complete post-change window never includes pre-change requests.
+        minutes = (self.hold_seconds + 59) // 60
+        if now < applied + timedelta(minutes=minutes):
+            row.due_at = applied + timedelta(minutes=minutes)
+            return
+        scope = row.data["verification_scope"]
+        try:
+            async with asyncio.timeout(4):
+                evaluation = await self.reliability.evaluate_configured(
+                    scope["service"],
+                    route=scope["route"],
+                    replay=scope["replay"],
+                    end=now,
+                    minutes=minutes,
+                    dry_run=True,
+                )
+        except (LookupError, ValueError, TimeoutError):
+            evaluation = {}
+        if evaluation.get("policy_version") != scope["policy_version"]:
+            evaluation = {}
+        decision = assess_recovery(self._cause_applied(target, row), evaluation, self.hold_seconds)
+        row.data = row.data | {
+            "verification": asdict(decision)
+            | {
+                "at": now.isoformat(),
+                "window": evaluation.get("window"),
+                "hold_seconds": self.hold_seconds,
+                "policy_version": evaluation.get("policy_version"),
+                "budget": evaluation.get("budget"),
+            }
+        }
+        if decision.status == "verified_recovery":
+            row.status = "verified"
+        elif decision.status == "cause_not_removed" or now >= applied + timedelta(
+            minutes=minutes + 10
+        ):
+            row.status = "needs_review"
+            await self._incident(session, row, (IncidentStatus.ESCALATED,), now)
+        else:
+            row.due_at = now + timedelta(seconds=60)
+        self._event(session, row, "remediation_recovery_evaluated", now, row.data["verification"])
+
+    async def _close(self, session, row, actor, rationale, dry_run):
+        target = await session.get(SimulatedTargetRow, row.target_id, with_for_update=True)
+        if row.status != "verified" or not self._cause_applied(target, row):
+            raise ToolRefusal("verified_recovery_required")
+        now = self.clock.now()
+        verification = row.data["verification"]
+        if now - datetime.fromisoformat(verification["at"]) > timedelta(minutes=2):
+            raise ToolRefusal("verification_expired")
+        if not dry_run:
+            closure = {
+                "actor": actor,
+                "rationale": sanitize(rationale),
+                "verification": verification,
+            }
+            await self._incident(session, row, (IncidentStatus.RESOLVED,), now, closure)
+            row.status = "completed"
+            row.data = row.data | {"closure": closure}

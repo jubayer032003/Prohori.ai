@@ -1,5 +1,12 @@
 # Phase Status
 
+## Phase 7 — partial
+
+The opt-in PostgreSQL remediation Saga enforces current Phase 6 authority between local review,
+simulated CI, desired-state staging and conditional sync. It records recovery and requires separate
+human closure. A local Git contract test verifies real review ref preparation. Remote PR, native
+GitOps and the full recovery matrix remain open. See [Phase 7 verification](verification/phase-7-validation.md).
+
 ## Phase 6 — partial
 
 Operational safety evaluates a confirmed attribution against exact target state, runs the ordered

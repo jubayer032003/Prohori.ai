@@ -353,8 +353,10 @@ class SqlReliabilityStore:
                 or (row.severity == "SEV-1" and previous_severity != "SEV-1")
             ),
         }
-        if current and "investigation_id" in projection.data:
-            payload["investigation_id"] = projection.data["investigation_id"]
+        if current:
+            for key in ("investigation_id", "remediation_saga_id"):
+                if key in projection.data:
+                    payload[key] = projection.data[key]
         projection.data = payload
         projection.projection_version = row.aggregate_version
         projection.updated_at = at

@@ -113,6 +113,9 @@ The **Operational safety** panel evaluates a confirmed incident attribution and 
 operator decision. The default configuration withholds authorization when target state is missing.
 See [Safety engine](docs/safety-engine.md) and [Operational authorization](docs/operational-authorization.md).
 
+For isolated development remediation, enable the simulator in the backend and worker and use the
+**Remediation** panel to queue an approved action. See [Infrastructure simulation](docs/infrastructure-simulation.md).
+
 ```bash
 cd backend
 pytest -m "not integration"

@@ -37,6 +37,7 @@ Keep SLOs, burn tiers, exclusions, retry rules, safety policy, autonomy, agent b
 - Keep investigation inputs scoped to a persisted evaluation and replay session. Preserve unknown and partial source coverage. Require compatible, linked metric, log and trace evidence before proposing exact attribution. Keep operator review versioned and append-only.
 - Keep provider credentials server-side and reasoning data separate from trusted instructions. Reserve model and tool budgets durably before consuming them, and recheck the control version before persisting proposals.
 - Operational authorization must bind current controls, policy, incident, attribution, action digest and target revision. Revalidate immediately before any future execution.
+- Keep simulator execution opt-in and reject snapshot-only authority. Recheck authority under the target lock before staging or applying a revision. Closure requires a recorded recovery hold and human decision.
 - Validate external LLM provider base URLs against an HTTPS host allowlist (`api.groq.com`, `api.openai.com`), enforce shared provider rate limits (`RPM`/`RPD`/`TPM`/`TPD`), suppress private chain-of-thought (`include_reasoning: false`), and never report reserved tokens or deterministic `rules` turns as provider-consumed LLM tokens.
 
 ## Testing and changes

@@ -64,7 +64,8 @@ class Settings(BaseSettings):
     safety_snapshot_seconds: int = Field(default=120, ge=10, le=600)
     safety_approval_seconds: int = Field(default=900, ge=30, le=3600)
     safety_enable_simulated_state: bool = False
-    verification_hold_seconds: int = 300
+    remediation_simulator_enabled: bool = False
+    verification_hold_seconds: int = Field(default=300, ge=60, le=3600)
     investigation_auto_start: bool = False
     investigation_services: int = Field(default=5, ge=1, le=8)
     investigation_records: int = Field(default=40, ge=3, le=100)

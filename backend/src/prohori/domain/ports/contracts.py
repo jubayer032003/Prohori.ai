@@ -10,11 +10,9 @@ from prohori.domain.entities.models import (
     Incident,
     LogEvidence,
     MetricEvidence,
-    RemediationAction,
-    SafetyDecision,
     TraceEvidence,
 )
-from prohori.domain.value_objects import IdempotencyKey, ServiceId
+from prohori.domain.value_objects import ServiceId
 
 
 class IncidentCommand(Protocol):
@@ -46,13 +44,9 @@ class ChangeEvent(Protocol):
 
 
 class Remediation(Protocol):
-    async def dry_run(self, action: RemediationAction) -> SafetyDecision: ...
-
-    async def execute(
-        self, action: RemediationAction, idempotency_key: IdempotencyKey
-    ) -> DomainEvent: ...
-
-    async def undo(self, action: RemediationAction) -> DomainEvent: ...
+    async def enqueue(self, proposal_id: str, actor: str, dry_run: bool) -> dict:
+        """Resolve current durable authorization and queue an idempotent Saga."""
+        ...
 
 
 class Reasoning(Protocol):

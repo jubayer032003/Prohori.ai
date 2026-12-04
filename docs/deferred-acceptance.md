@@ -25,3 +25,11 @@ Close each item only after its acceptance evidence is recorded in the requiremen
 Pure-Groq successful attribution within the reconciled provider reservation budget remains a
 Phase 5 optimization acceptance item. Preserve the hybrid Groq/rules record as such. A repeat
 requires an approved development run with measured provider usage and no fallback.
+
+## Deferred Phase 7 acceptance
+
+| ID | Requirement | Current implementation and limitation | Dependencies and acceptance criteria | Target |
+|---|---|---|---|---|
+| DEFER-010 | R4, R5, R11 | Durable development Saga and local Git review preparation are verified separately. Remote review, CI, merge, sync and controller reconciliation remain open. | Use explicitly approved disposable infrastructure and scoped identities. Verify the real PR, independent review, required checks, conditional merge, desired/applied state and audit links. Exercise retry, stale revisions and compensation without mutating an unrelated target. | Phase 7 follow-up |
+| DEFER-011 | R3, R6, R12 | Separate configuration and SLO hold checks exist. Mechanism evidence, full H/M/N variants, and detailed merchant/replica acceptance remain open. | Use versioned development scenarios and independent mechanism, retry and scoped symptom observations. Record cause, symptoms, coverage and hold results, and keep incidents open when verification fails. | Phases 9 and 11 |
+| DEFER-012 | R5, R11, R12 | Saga evidence and lifecycle events are durable. Dedicated Saga notifications, operational metrics and sustained load acceptance remain open. | Verify delivery, duplicate suppression, useful stage/age/failure metrics, bounded worker backlog and crash recovery under agreed development load. | Phase 8 and Phase 7 follow-up |

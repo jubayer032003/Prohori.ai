@@ -8,7 +8,9 @@ from prohori.adapters.persistence.investigation import SqlInvestigationStore
 from prohori.adapters.persistence.investigation_evidence import SqlInvestigationEvidence
 from prohori.adapters.persistence.monitoring import LocalInbox, SqlMonitoringStore
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
+from prohori.adapters.persistence.remediation import SqlRemediationSaga
 from prohori.adapters.persistence.safety import LocalTargetState, SqlSafetyAuthority
+from prohori.adapters.persistence.simulated_targets import SqlSimulatedTargets
 from prohori.adapters.reasoning.providers import (
     FaultReasoning,
     GroqReasoning,
@@ -37,6 +39,7 @@ from prohori.domain.ports.contracts import IncidentCommand
 
 @dataclass(slots=True)
 class Container:
+    remediation: SqlRemediationSaga | None
     safety: SqlSafetyAuthority
     settings: Settings
     database: Database
@@ -140,19 +143,39 @@ def build_container(
             tpd=resolved.groq_tpd,
         ),
     )
-    return Container(
-        safety=SqlSafetyAuthority(
+    fallback = LocalTargetState(
+        Path(resolved.fixture_root) / "changes" / "safety-state.json"
+        if resolved.environment == "development" and resolved.safety_enable_simulated_state
+        else None
+    )
+    simulator = (
+        SqlSimulatedTargets(resolved_database, clock, fallback)
+        if (resolved.environment == "development" and resolved.remediation_simulator_enabled)
+        else None
+    )
+    safety = SqlSafetyAuthority(
+        resolved_database,
+        simulator or fallback,
+        clock,
+        recency_minutes=resolved.human_change_recency_minutes,
+        age_seconds=resolved.safety_snapshot_seconds,
+        ttl_seconds=resolved.safety_approval_seconds,
+    )
+    remediation = (
+        SqlRemediationSaga(
             resolved_database,
-            LocalTargetState(
-                Path(resolved.fixture_root) / "changes" / "safety-state.json"
-                if resolved.environment == "development" and resolved.safety_enable_simulated_state
-                else None
-            ),
+            safety,
+            simulator,
+            reliability,
             clock,
-            recency_minutes=resolved.human_change_recency_minutes,
-            age_seconds=resolved.safety_snapshot_seconds,
-            ttl_seconds=resolved.safety_approval_seconds,
-        ),
+            resolved.verification_hold_seconds,
+        )
+        if simulator
+        else None
+    )
+    return Container(
+        safety=safety,
+        remediation=remediation,
         settings=resolved,
         database=resolved_database,
         telemetry=telemetry,

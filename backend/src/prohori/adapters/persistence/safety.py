@@ -14,6 +14,7 @@ from prohori.adapters.persistence.reliability import SqlReliabilityStore
 from prohori.application.agent.tools import ToolRefusal, fingerprint, sanitize
 from prohori.application.safety_authority import POLICY, adjudicate, proposal_digest, resolve
 from prohori.domain.exceptions import ValidationError
+from prohori.domain.safety.authorization import AuthorizedRemediation
 from prohori.domain.value_objects import ensure_aware
 
 
@@ -44,6 +45,7 @@ class LocalTargetState:
             if len(matches) != 1:
                 return None
             state = matches[0]
+            state["provenance"] = "local-simulated"
             for key in ("observed_at", "changed_at"):
                 state[key] = ensure_aware(datetime.fromisoformat(state[key]))
             return state
@@ -153,7 +155,9 @@ class SqlSafetyAuthority:
                 "expires_at": (now + self.ttl).isoformat(),
                 "policy_version": POLICY,
                 "submitted_by": actor,
-                "provenance": "local-simulated" if snapshot else "unavailable",
+                "provenance": snapshot.get("provenance", "local-simulated")
+                if snapshot
+                else "unavailable",
             }
             proposal["digest"] = proposal_digest(proposal)
             target_key = fingerprint(proposal["target"])
@@ -417,3 +421,42 @@ class SqlSafetyAuthority:
                 self._event(session, row, event, now)
             # Phase 7 must retrieve a current decision by this ID.
             return view(row) | {"decision": result}
+
+    async def command_in(self, session, identity, simulator) -> AuthorizedRemediation:
+        """Re-evaluate Phase 6 inside the simulator's mutation transaction."""
+        control = await session.get(AgentControlRow, "global", with_for_update=True)
+        row = await session.get(SafetyProposalRow, identity, with_for_update=True)
+        if row is None:
+            raise LookupError("Safety proposal unavailable")
+        proposal = row.data["proposal"]
+        if (
+            not control
+            or proposal["provenance"] != "postgres-simulated"
+            or proposal_digest(proposal) != proposal["digest"]
+        ):
+            raise ToolRefusal("unsupported_authorization_provenance_or_digest")
+        incident, report = await self._context(session, row.incident_id)
+        claim = self._claim(incident, report)
+        fresh = (
+            incident.aggregate_version == proposal["incident_version"]
+            and report.version == proposal["attribution_version"]
+            and proposal["policy_version"] == POLICY
+            and claim["candidate_id"] == proposal["candidate_id"]
+            and claim["fields"] == proposal["fields"]
+            and claim["object"] == proposal["target"]
+            and claim["evidence_ids"] == proposal["evidence_ids"]
+        )
+        snapshot = await simulator.read_in(session, proposal["target"], lock=True)
+        if snapshot is None or snapshot["revision"] != proposal["revision"]:
+            raise ToolRefusal("authoritative_revision_changed")
+        now = self.clock.now()
+        conflict = bool(await self._conflict(session, row.target_key, row.id, now))
+        result = self._evaluate(
+            row.data, now, control, snapshot, fresh=fresh, conflict=conflict, evidence=True
+        )
+        if result["authorization"] is None:
+            refused = next(
+                (g["id"] for g in result["guards"] if g["outcome"] != "pass"), result["status"]
+            )
+            raise ToolRefusal(f"authorization_refused:{refused}")
+        return AuthorizedRemediation(**result["authorization"])

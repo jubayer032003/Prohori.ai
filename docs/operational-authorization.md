@@ -16,3 +16,6 @@ authority derives the exact fields again and requires separate operational appro
 by proposal ID, reject simulated provenance for live execution and enforce the expected revision as
 an atomic precondition with the mutation. The console's saved decision is historical. Phase 6
 does not advance the incident to `EXECUTING` or write to infrastructure.
+
+The Phase 7 development Saga executes only `postgres-simulated` provenance. It revalidates the
+command inside the transaction that locks and updates the target. [Remediation Saga](remediation-saga.md)
