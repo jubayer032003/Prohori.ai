@@ -6,10 +6,41 @@ export default {
   theme: {
     extend: {
       colors: {
-        surface: { 950: "#0b0f14", 900: "#11171f", 800: "#18212c", 700: "#273443" },
-        signal: { emerald: "#38d996", amber: "#f4b942", red: "#ef6461" },
+        canvas: "var(--bg-canvas)",
+        surface: {
+          DEFAULT: "var(--bg-surface)",
+          elevated: "var(--bg-elevated)",
+          secondary: "var(--bg-surface-2)",
+          950: "#0b1018",
+          900: "#101722",
+          800: "#182231",
+          700: "#243041",
+        },
+        border: {
+          subtle: "var(--border-subtle)",
+          strong: "var(--border-strong)",
+        },
+        ink: {
+          primary: "var(--text-primary)",
+          secondary: "var(--text-secondary)",
+          muted: "var(--text-muted)",
+        },
+        brand: {
+          DEFAULT: "var(--brand)",
+          soft: "var(--brand-soft)",
+          contrast: "var(--brand-contrast)",
+        },
+        tone: {
+          success: "var(--success)",
+          warning: "var(--warning)",
+          danger: "var(--danger)",
+          info: "var(--info)",
+        },
       },
-      fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"] },
+      fontFamily: {
+        sans: ['"Inter Variable"', "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ['"JetBrains Mono Variable"', '"JetBrains Mono"', "ui-monospace", "monospace"],
+      },
     },
   },
   plugins: [],

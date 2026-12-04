@@ -107,3 +107,78 @@ def test_strict_readiness_rejects_pending_schema_and_identifies_replica() -> Non
     assert response.status_code == 503
     assert response.headers["X-Prohori-Instance"] == "test-replica"
     assert response.json()["detail"]["dependencies"] == {"database": "migration_required"}
+
+
+def test_topology_and_audit_events_endpoints(monkeypatch) -> None:
+    from prohori.domain.entities import Service
+    from prohori.domain.value_objects import ServiceId
+
+    class AvailableDatabase(UnavailableDatabase):
+        async def ready(self) -> bool:
+            return True
+
+        @asynccontextmanager
+        async def session(self):
+            yield None
+
+    app = create_app(Settings(_env_file=None), AvailableDatabase())
+    monkeypatch.setattr(
+        "prohori.api.app.SqlServiceRepository.list",
+        AsyncMock(
+            return_value=[
+                Service(
+                    id=ServiceId("gateway-edge"),
+                    name="Edge gateway",
+                    owning_team="TEAM-EDGE",
+                    edge_path=True,
+                    critical_path=True,
+                )
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        "prohori.adapters.persistence.platform.PlatformStore.dependencies",
+        AsyncMock(
+            return_value=[
+                {
+                    "upstream_id": "gateway-edge",
+                    "downstream_id": "payments-api",
+                    "route": "edge-payment",
+                    "user_visible": True,
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        "prohori.adapters.persistence.platform.PlatformStore.audit_events",
+        AsyncMock(
+            return_value=[
+                {
+                    "sequence": 7,
+                    "event_id": "evt-7",
+                    "aggregate_id": "incident-1",
+                    "aggregate_version": 1,
+                    "event_type": "incident_detected",
+                    "correlation_id": "corr-1",
+                    "causation_id": None,
+                    "occurred_at": "2026-12-05T00:00:00+00:00",
+                    "payload": {"severity": "SEV-1"},
+                }
+            ]
+        ),
+    )
+
+    with TestClient(app) as api:
+        topo = api.get("/api/v1/services/topology")
+        audit = api.get("/api/v1/platform/audit-events?limit=25")
+        invalid = api.get("/api/v1/platform/audit-events?limit=500")
+    assert topo.status_code == 200
+    assert topo.json()["services"][0]["id"] == "gateway-edge"
+    assert topo.json()["dependencies"][0]["route"] == "edge-payment"
+    assert audit.status_code == 200
+    assert audit.json()["items"][0]["event_id"] == "evt-7"
+    assert invalid.status_code == 422
+
+    with client() as offline:
+        assert offline.get("/api/v1/services/topology").status_code == 503
+        assert offline.get("/api/v1/platform/audit-events").status_code == 503

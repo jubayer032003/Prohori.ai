@@ -34,28 +34,28 @@ Endpoints after startup:
 To unlock operator actions (launching runs, toggling Emergency Stop, changing autonomy, confirming attributions, approving/executing remediations, closing incidents) in the browser:
 
 1. Read your local token from `tmp/demo/operator-token` (for example: `Get-Content tmp/demo/operator-token`).
-2. Paste it into the **Operator Token** unlock bar in **Scenario Lab** or **Settings**.
+2. Unlock via the **Operator Session** popover in the top bar (or the Operator Token bar in **Scenario Lab** / **Settings**). Also available: Dark/Light theme toggle and `Ctrl+K` (`Cmd+K`) Command Palette across all 17 routes.
 
 ---
 
 ## 2. Five-Minute Flagship Walkthrough (Scenario A)
 
-1. **Overview (`#overview`)**: Point out live active incidents, monitored Kolapata Pay services (8 seeded services), and the global header (`DEVELOPMENT SIMULATION`, `Provider`, `Autonomy: L0`, `Health: Healthy`, `Emergency Stop`).
+1. **Overview (`#overview`)**: Point out live active incidents, monitored Kolapata Pay services (8 seeded services across [Service Topology](http://localhost:5173/#topology)), and the global header (`DEVELOPMENT SIMULATION`, `Provider`, `Autonomy: L0`, `Health: Healthy`, pending approvals, Dark/Light toggle, `Ctrl+K` search, and `Emergency Stop`).
 2. **Open Scenario Lab**: Click **Open Scenario Lab**. Show the **Demonstration Readiness Panel** (`18/18` fixtures validated, PostgreSQL/Worker/Telemetry/Simulator healthy) and the full **A–R** scenario catalog.
 3. **Launch Scenario A (Connection Pool Overflow)**: Select reasoning mode (`Deterministic` for predictable timing or `Live AI` to observe real Groq `openai/gpt-oss-120b` calls) and click **Run Scenario**.
-4. **Watch the 8-Stage Pipeline**: On the **Scenario Execution Detail** page, inspect telemetry replay (`Collect` -> `Observe`), SEV-1 `availability_burn` detection, linked `503` / `UO` / `upstream_rq_pending_overflow` evidence, and competing candidate ranking (`Correlate` -> `Attribute`) pointing to `DestinationRule/payments/ledger-service` (`maxConnections: 200 -> 20`, `http1MaxPendingRequests: 100 -> 10`).
+4. **Watch the 8-Stage Pipeline & Incident Workspace**: On the **Scenario Execution Detail** page (`#scenario-lab/run/{id}`), inspect telemetry replay (`Collect` -> `Observe`), SEV-1 `availability_burn` detection, linked `503` / `UO` / `upstream_rq_pending_overflow` evidence, and competing candidate ranking (`Correlate` -> `Attribute`) pointing to `DestinationRule/payments/ledger-service` (`maxConnections: 200 -> 20`, `http1MaxPendingRequests: 100 -> 10`). Open the **Unified Incident Workspace** (`#incidents/{id}`) to inspect Evidence, Topology impact, Investigation diffs, Distributed Traces (`#traces`), Safety, and Verification tabs together.
 5. **Human Attribution & Safety Authorization (`Decide`)**:
    - Confirm attribution if prompted.
-   - Raise autonomy from `L0` to `L2` via the header/action control, then click **Evaluate Safety** to execute all 13 deterministic safety guards (`emergency`, `human_recency`, `self_heal_ownership`, `control_version`, `autonomy`, etc.).
-   - Click **Approve** on the pending operator approval checkpoint (bound by SHA-256 action digest, target revision, and control version).
+   - Raise autonomy from `L0` to `L2` via **Safety & Controls** / **Settings**, then click **Evaluate Safety** to execute all 13 deterministic safety guards (`emergency`, `human_recency`, `self_heal_ownership`, `control_version`, `autonomy`, etc.).
+   - Click **Approve** on the pending operator approval checkpoint in the Scenario Execution view or **Approval Inbox** (`#approvals`) (bound by SHA-256 action digest, target revision, and control version).
 6. **Simulated Remediation & Accelerated Recovery Verification (`Remediate` -> `Verify`)**:
    - Click **Apply Simulated Fix** (`accelerated_replay: true` inside the isolated demo target table).
    - Approve the simulated Git/PR review when `waiting_for_review` appears.
-   - Wait a few seconds as `ScenarioLabService` emits post-sync recovery telemetry derived from the restored `200 / 100` target fields over a 300-second replay window (`cause_removed=True`, `symptoms_resolved=True`, `failed=0`).
+   - Inspect **Recovery Verification** (`#verification`) as `ScenarioLabService` emits post-sync recovery telemetry derived from the restored `200 / 100` target fields over a 300-second replay window (`cause_removed=True`, `symptoms_resolved=True`, `failed=0`).
    - Click **Close Incident** to transition the incident to `RESOLVED`.
-7. **Acceptance Verification & Safe Reset**:
-   - Show the **Result & Acceptance** panel reading **PASS (6/6)**.
-   - Restore global autonomy back to **`L0`** via **Settings** (or the header control) before contrasting scenarios.
+7. **Acceptance Verification, Audit & Safe Reset**:
+   - Show the **Result & Acceptance** panel reading **PASS (6/6)** and confirm the immutable event trail in **Audit History** (`#audit`).
+   - Restore global autonomy back to **`L0`** via **Settings** / **Safety** before contrasting scenarios.
 
 ---
 
@@ -66,7 +66,7 @@ To unlock operator actions (launching runs, toggling Emergency Stop, changing au
 - **Scenario H — Failed Recovery Protection**: Remediation restores the `DestinationRule`, yet symptoms continue during the 300-second accelerated hold. Independent verification records `cause_removed=True` and `symptoms_resolved=False`, escalates to `ESCALATED`, and refuses premature closure (`PASS 3/3`).
 - **Scenario P — Telemetry Blind Spot**: Trace/log blind spot prevents linking change evidence to failure; the engine records explicit evidence gaps, abstains (`proposal=None`), and sets `NEEDS_REVIEW` without guessing (`PASS 3/3`).
 - **Scenario Q & R — Agent Guardrails**: **Q** flags prompt-injection strings in logs (`SUSPICIOUS_FLAGGED`), redacts raw secrets, and blocks unauthorized tool calls; **R** catches non-allowlisted tools, out-of-scope evidence citations, duplicate loops, and halts cleanly under budget limits with `0` mutations (`PASS 3/3`).
-- **Learn Stage (`#settings`)**: View recorded operator confirmation/correction history and calibration summary (`advisories_retrieved_count`, `evidence_path_completeness_rate`, `model_retraining=false`) showing advisory-only prior-correction reuse without model retraining or safety bypass.
+- **Learn Stage (`#learning`)**: View recorded operator confirmation/correction history and calibration summary (`advisories_retrieved_count`, `evidence_path_completeness_rate`, `model_retraining=false`) showing advisory-only prior-correction reuse without model retraining or safety bypass.
 
 ---
 

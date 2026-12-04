@@ -1,54 +1,51 @@
 import { cn } from "../../lib/utils";
+import { resolveStatusTone, type SemanticTone } from "./statusTone";
 
-const GREEN = new Set([
-  "implemented",
-  "ready",
-  "READY",
-  "COMPLETED",
-  "Completed",
-  "PASS",
-  "RESOLVED",
-  "healthy",
-  "operational",
-  "available",
-  "authorized",
-  "verified",
-  "verified_recovery",
-]);
+const TONE_CLASSES: Record<SemanticTone, { badge: string; dot: string }> = {
+  success: {
+    badge: "border-emerald-500/35 bg-emerald-500/12 text-tone-success",
+    dot: "bg-tone-success",
+  },
+  danger: {
+    badge: "border-red-500/35 bg-red-500/12 text-tone-danger",
+    dot: "bg-tone-danger",
+  },
+  warning: {
+    badge: "border-amber-500/35 bg-amber-500/12 text-tone-warning",
+    dot: "bg-tone-warning",
+  },
+  info: {
+    badge: "border-sky-500/35 bg-sky-500/12 text-tone-info",
+    dot: "bg-tone-info",
+  },
+  neutral: {
+    badge: "border-border-subtle bg-surface-secondary text-ink-secondary",
+    dot: "bg-ink-muted",
+  },
+};
 
-const RED = new Set([
-  "unavailable",
-  "UNAVAILABLE",
-  "FAILED",
-  "Failed",
-  "FAIL",
-  "blocked",
-  "Blocked",
-  "ESCALATED",
-  "rejected",
-  "budget_exhausted",
-]);
-
-const SKY = new Set(["RUNNING", "Running", "replaying", "investigating", "agent_running", "verifying"]);
-const MUTED = new Set(["Pending", "Not Applicable", "disabled"]);
-
-export function StatusPill({ status }: { status: string }) {
-  const isGreen = GREEN.has(status);
-  const isRed = RED.has(status);
-  const isSky = SKY.has(status);
-  const isMuted = MUTED.has(status);
+export function StatusPill({
+  status,
+  tone,
+  className,
+}: {
+  status: string;
+  tone?: SemanticTone;
+  className?: string;
+}) {
+  const resolved = tone ?? resolveStatusTone(status);
+  const styles = TONE_CLASSES[resolved];
   return (
     <span
+      data-tone={resolved}
       className={cn(
-        "inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wide",
-        isGreen && "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-        isRed && "border-red-500/30 bg-red-500/10 text-red-300",
-        isSky && "border-sky-500/30 bg-sky-500/10 text-sky-300",
-        isMuted && "border-slate-700 bg-slate-800/60 text-slate-400",
-        !isGreen && !isRed && !isSky && !isMuted && "border-amber-500/30 bg-amber-500/10 text-amber-300",
+        "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wide whitespace-nowrap",
+        styles.badge,
+        className,
       )}
     >
-      {status.replaceAll("_", " ")}
+      <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", styles.dot)} />
+      <span>{status.replaceAll("_", " ")}</span>
     </span>
   );
 }

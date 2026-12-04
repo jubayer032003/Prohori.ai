@@ -1,4 +1,5 @@
 import { useState, type PropsWithChildren } from "react";
+import { Button } from "../components/ui/Button";
 import { OperatorAuthContext, useOperatorAuth } from "./operatorAuthContext";
 
 const STORAGE_KEY = "prohori_operator_token";
@@ -41,8 +42,8 @@ export function OperatorTokenBar({ compact = false }: { compact?: boolean }) {
   const [draft, setDraft] = useState(token);
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs">
-      <span className="font-medium text-slate-300">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-surface-elevated px-3 py-2 text-xs">
+      <span className="font-medium text-ink-primary">
         {compact ? "Operator token" : "Development operator token"}
       </span>
       <input
@@ -50,7 +51,7 @@ export function OperatorTokenBar({ compact = false }: { compact?: boolean }) {
         type="password"
         autoComplete="off"
         placeholder="Paste local operator token"
-        className="w-56 rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+        className="w-52 rounded-md border border-border-subtle bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink-primary placeholder:text-ink-muted"
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -59,20 +60,22 @@ export function OperatorTokenBar({ compact = false }: { compact?: boolean }) {
       />
       {token ? (
         <>
-          <span className="rounded bg-emerald-500/15 px-2 py-1 text-emerald-300">Unlocked</span>
-          <button
-            type="button"
+          <span className="rounded bg-emerald-500/15 px-2 py-1 font-medium text-tone-success">
+            Unlocked
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => {
               setDraft("");
               clearToken();
             }}
-            className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white"
           >
             Clear
-          </button>
+          </Button>
         </>
       ) : (
-        <span className="rounded bg-amber-500/15 px-2 py-1 text-amber-300">
+        <span className="rounded bg-amber-500/15 px-2 py-1 font-medium text-tone-warning">
           Required for launches &amp; approvals
         </span>
       )}

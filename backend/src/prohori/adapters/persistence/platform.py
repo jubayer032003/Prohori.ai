@@ -1,6 +1,9 @@
-from sqlalchemy import text
+from datetime import datetime
+
+from sqlalchemy import select, text
 
 from prohori.adapters.persistence.database import Database
+from prohori.adapters.persistence.models import EventStoreRow, ServiceDependencyRow
 
 
 class PlatformStore:
@@ -60,3 +63,60 @@ class PlatformStore:
             """)
             )
             return {**row, **dict(delivery.mappings().one())}
+
+    async def dependencies(self) -> list[dict]:
+        """Return persisted directed service dependencies for topology visualization."""
+        async with self.database.session() as session:
+            rows = (
+                await session.scalars(
+                    select(ServiceDependencyRow).order_by(
+                        ServiceDependencyRow.upstream_id,
+                        ServiceDependencyRow.downstream_id,
+                        ServiceDependencyRow.route,
+                    )
+                )
+            ).all()
+            return [
+                {
+                    "upstream_id": row.upstream_id,
+                    "downstream_id": row.downstream_id,
+                    "route": row.route,
+                    "user_visible": row.user_visible,
+                }
+                for row in rows
+            ]
+
+    async def audit_events(
+        self,
+        *,
+        limit: int = 50,
+        aggregate_id: str | None = None,
+        event_type: str | None = None,
+        since: datetime | None = None,
+    ) -> list[dict]:
+        """Return recent append-only event stream records for operator audit inspection."""
+        async with self.database.session() as session:
+            query = select(EventStoreRow)
+            if aggregate_id:
+                query = query.where(EventStoreRow.aggregate_id == aggregate_id)
+            if event_type:
+                query = query.where(EventStoreRow.event_type == event_type)
+            if since is not None:
+                query = query.where(EventStoreRow.occurred_at >= since)
+            rows = (
+                await session.scalars(query.order_by(EventStoreRow.sequence.desc()).limit(limit))
+            ).all()
+            return [
+                {
+                    "sequence": row.sequence,
+                    "event_id": row.event_id,
+                    "aggregate_id": row.aggregate_id,
+                    "aggregate_version": row.aggregate_version,
+                    "event_type": row.event_type,
+                    "correlation_id": row.correlation_id,
+                    "causation_id": row.causation_id,
+                    "occurred_at": row.occurred_at.isoformat(),
+                    "payload": row.payload,
+                }
+                for row in rows
+            ]

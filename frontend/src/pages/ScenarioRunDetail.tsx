@@ -1,55 +1,52 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, CheckCircle2, Clock, ExternalLink, RotateCcw, ShieldAlert } from "lucide-react";
 import { api } from "../api/client";
+import { Button } from "../components/ui/Button";
+import { ConfigDiffViewer } from "../components/ui/ConfigDiffViewer";
+import { Drawer } from "../components/ui/Drawer";
+import { IdBadge } from "../components/ui/IdBadge";
 import { Panel } from "../components/ui/Panel";
+import { ErrorState, ProvenanceBadge, SkeletonBlock } from "../components/ui/States";
 import { StatusPill } from "../components/ui/StatusPill";
+import { useToast } from "../components/ui/toastContext";
 import { OperatorTokenBar } from "../context/OperatorAuth";
 import { useOperatorAuth } from "../context/operatorAuthContext";
-import type { OperationalTrace } from "../types/api";
-
-const bst = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + " BST";
-
-const pct = (v: string | null | undefined) =>
-  v == null ? "Unavailable" : `${(Number(v) * 100).toFixed(2)}%`;
-
-const fieldCls = "rounded border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200";
-const btnCls =
-  "rounded bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-200 ring-1 ring-emerald-500/30 hover:bg-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-40";
-const warnBtnCls =
-  "rounded bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 ring-1 ring-amber-500/30 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40";
+import { formatBst, formatBstShort, formatHumanLabel, formatPct } from "../lib/format";
+import type { Signal } from "../types/investigation";
 
 export function ScenarioRunDetail({
   runId,
   onBack,
   onOpenRun,
+  onOpenIncident,
+  onOpenTrace,
 }: {
   runId: string;
   onBack: () => void;
   onOpenRun: (nextRunId: string) => void;
+  onOpenIncident: (incidentId: string) => void;
+  onOpenTrace: (traceId: string) => void;
 }) {
   const { token } = useOperatorAuth();
+  const toast = useToast();
   const queryClient = useQueryClient();
+
   const [rationale, setRationale] = useState(
     "Verified linked metrics, proxy UO logs, caller span, and exact configuration diff.",
   );
   const [selectedCandidateId, setSelectedCandidateId] = useState("");
   const [acceleratedReplay, setAcceleratedReplay] = useState(true);
-  const [selectedEvidenceId, setSelectedEvidenceId] = useState("");
-  const [traceIdToInspect, setTraceIdToInspect] = useState("");
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [drawerSignal, setDrawerSignal] = useState<Signal | null>(null);
+  const [actionError, setActionError] = useState<unknown>(null);
 
   const runQuery = useQuery({
     queryKey: ["scenario-lab-run", runId],
     queryFn: () => api.scenarioLabRun(runId),
-    refetchInterval: 2000,
-  });
-
-  const traceQuery = useQuery<OperationalTrace>({
-    queryKey: ["operational-trace", traceIdToInspect],
-    queryFn: () => api.operationalTrace(traceIdToInspect),
-    enabled: /^[0-9a-f]{32}$/.test(traceIdToInspect),
-    retry: false,
+    refetchInterval: (query) => {
+      const st = query.state.data?.status;
+      return st === "completed" || st === "failed" ? 8000 : 2000;
+    },
   });
 
   const refresh = () => {
@@ -65,9 +62,10 @@ export function ScenarioRunDetail({
       api.scenarioLabLaunch(runQuery.data!.scenario_id, runQuery.data!.reasoning_mode, token),
     onSuccess: (nextRun) => {
       refresh();
+      toast.push({ title: `Re-launched Scenario ${nextRun.scenario_id}`, tone: "info" });
       onOpenRun(nextRun.id);
     },
-    onError: (e: Error) => setActionError(e.message),
+    onError: (e) => setActionError(e),
   });
 
   const reviewAttribution = useMutation({
@@ -84,8 +82,11 @@ export function ScenarioRunDetail({
         token,
       );
     },
-    onSuccess: refresh,
-    onError: (e: Error) => setActionError(e.message),
+    onSuccess: () => {
+      toast.push({ title: "Attribution review recorded", tone: "success" });
+      refresh();
+    },
+    onError: (e) => setActionError(e),
   });
 
   const respondCheckpoint = useMutation({
@@ -97,8 +98,11 @@ export function ScenarioRunDetail({
         token,
       );
     },
-    onSuccess: refresh,
-    onError: (e: Error) => setActionError(e.message),
+    onSuccess: () => {
+      toast.push({ title: "Agent checkpoint updated", tone: "success" });
+      refresh();
+    },
+    onError: (e) => setActionError(e),
   });
 
   const setAutonomyL2 = useMutation({
@@ -108,14 +112,20 @@ export function ScenarioRunDetail({
         { version: runQuery.data!.controls.version, autonomy: "L2" },
         token,
       ),
-    onSuccess: refresh,
-    onError: (e: Error) => setActionError(e.message),
+    onSuccess: () => {
+      toast.push({ title: "Autonomy raised to L2", tone: "info" });
+      refresh();
+    },
+    onError: (e) => setActionError(e),
   });
 
   const evaluateSafety = useMutation({
     mutationFn: () => api.safetyProposal(runQuery.data!.incident!.id, token),
-    onSuccess: refresh,
-    onError: (e: Error) => setActionError(e.message),
+    onSuccess: () => {
+      toast.push({ title: "Safety guards evaluated", tone: "info" });
+      refresh();
+    },
+    onError: (e) => setActionError(e),
   });
 
   const approveSafety = useMutation({
@@ -123,15 +133,23 @@ export function ScenarioRunDetail({
       const sf = runQuery.data!.safety!;
       return api.safetyApproval(sf.id, { version: sf.version, action, rationale }, token);
     },
-    onSuccess: refresh,
-    onError: (e: Error) => setActionError(e.message),
+    onSuccess: (_, action) => {
+      toast.push({
+        title: action === "approve" ? "Remediation proposal approved" : "Proposal rejected",
+        tone: action === "approve" ? "success" : "info",
+      });
+      refresh();
+    },
+    onError: (e) => setActionError(e),
   });
 
   const startRemediation = useMutation({
-    mutationFn: () =>
-      api.remediationStart(runQuery.data!.safety!.id, token, acceleratedReplay),
-    onSuccess: refresh,
-    onError: (e: Error) => setActionError(e.message),
+    mutationFn: () => api.remediationStart(runQuery.data!.safety!.id, token, acceleratedReplay),
+    onSuccess: () => {
+      toast.push({ title: "Authorized remediation Saga started", tone: "success" });
+      refresh();
+    },
+    onError: (e) => setActionError(e),
   });
 
   const reviewSaga = useMutation({
@@ -139,22 +157,26 @@ export function ScenarioRunDetail({
       const sg = runQuery.data!.saga!;
       return api.remediationReview(sg.id, { version: sg.version, action, rationale }, token);
     },
-    onSuccess: refresh,
-    onError: (e: Error) => setActionError(e.message),
+    onSuccess: (_, action) => {
+      toast.push({
+        title: action === "close" ? "Incident closure requested" : "Simulated PR review recorded",
+        tone: "success",
+      });
+      refresh();
+    },
+    onError: (e) => setActionError(e),
   });
 
   if (runQuery.isPending) {
-    return <p className="text-sm text-slate-400">Loading scenario execution {runId}…</p>;
+    return <SkeletonBlock rows={6} />;
   }
   if (runQuery.isError) {
     return (
-      <div className="space-y-3">
-        <button type="button" onClick={onBack} className={warnBtnCls}>
-          ← Back to Scenario Lab
-        </button>
-        <p role="alert" className="text-sm text-red-300">
-          Error loading run: {runQuery.error.message}
-        </p>
+      <div className="space-y-4">
+        <Button variant="secondary" size="sm" icon={<ArrowLeft className="size-3.5" />} onClick={onBack}>
+          Back to Scenario Lab
+        </Button>
+        <ErrorState error={runQuery.error} onRetry={() => void runQuery.refetch()} title="Failed to load scenario run" />
       </div>
     );
   }
@@ -170,80 +192,103 @@ export function ScenarioRunDetail({
 
   const eligibleCandidates = inv?.decision?.candidates.filter((c) => c.eligible) ?? [];
   const proposedCandidate = inv?.decision?.candidates.find((c) => c.id === inv.decision?.proposal);
-  const selectedEvidence = inv?.correlation?.signals.find((s) => s.id === selectedEvidenceId);
-  const traceIds = [
-    data.replay?.trace_id,
-    ev?.trace_id,
-    inv?.trace_id,
-    sf?.trace_id,
-    sg?.trace_id,
-    ...(data.trajectory.map((t) => t.trace_id).filter(Boolean) as string[]),
-  ].filter((v): v is string => Boolean(v && /^[0-9a-f]{32}$/.test(v)));
+  const traceIds = Array.from(
+    new Set(
+      [
+        data.replay?.trace_id,
+        ev?.trace_id,
+        inv?.trace_id,
+        sf?.trace_id,
+        sg?.trace_id,
+        ...(data.trajectory.map((t) => t.trace_id).filter(Boolean) as string[]),
+      ].filter((v): v is string => Boolean(v && /^[0-9a-f]{32}$/.test(v))),
+    ),
+  );
+
+  const changeRecord = inv?.correlation?.changes.find(
+    (c) => c.id === proposedCandidate?.change_id,
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-subtle pb-4">
+        <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={onBack} className="text-xs text-sky-300 underline">
-              ← Scenario Lab
-            </button>
-            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs font-bold text-white">
+            <Button variant="ghost" size="sm" icon={<ArrowLeft className="size-3.5" />} onClick={onBack}>
+              Scenario Lab
+            </Button>
+            <span className="rounded bg-surface-secondary px-2 py-0.5 font-mono text-xs font-bold text-brand">
               Scenario {data.scenario_id}
             </span>
             <StatusPill status={data.status} />
-            <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-              {data.provenance}
-            </span>
-            <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-sky-300">
+            <ProvenanceBadge provenance={data.provenance} />
+            <span className="rounded border border-border-subtle bg-surface-secondary px-2 py-0.5 font-mono text-[11px] text-tone-info">
               Mode: {data.reasoning_mode}
             </span>
             {data.scenario.recovery_profile && (
-              <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] text-amber-300">
-                Clock: Accelerated Development Replay (300s window)
+              <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-tone-warning">
+                Accelerated Development Replay (300s window)
               </span>
             )}
           </div>
-          <h1 className="text-xl font-semibold text-white">{data.scenario.title}</h1>
-          <p className="font-mono text-xs text-slate-400">
-            Run {data.id} · Started {bst(data.created_at)} · Stage: {data.current_stage}
-          </p>
+          <h1 className="text-xl font-semibold text-ink-primary">{data.scenario.title}</h1>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+            <IdBadge id={data.id} keep={12} prefix="Run" />
+            <span>Started {formatBst(data.created_at)}</span>
+            <span>· Stage: <strong className="text-ink-primary">{data.current_stage}</strong></span>
+            {inc && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<ExternalLink className="size-3" />}
+                onClick={() => onOpenIncident(inc.id)}
+              >
+                Open Incident Workspace
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <OperatorTokenBar compact />
-          <button
-            type="button"
+          {!token && <OperatorTokenBar compact />}
+          <Button
+            variant="primary"
+            size="sm"
+            loading={runAgain.isPending}
             disabled={!token || runAgain.isPending}
+            icon={<RotateCcw className="size-3.5" />}
             onClick={() => runAgain.mutate()}
-            className={btnCls}
           >
-            {runAgain.isPending ? "Starting…" : "Run Again"}
-          </button>
+            Run Again
+          </Button>
         </div>
       </div>
 
       {data.last_error && (
-        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-200">
-          Execution error: {data.last_error}
-        </div>
+        <ErrorState error={new Error(data.last_error)} title="Scenario execution error" />
       )}
-      {actionError && (
-        <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-200">
-          {actionError}
-        </div>
+      {Boolean(actionError) && (
+        <ErrorState error={actionError} title="Operator command failed" onRetry={refresh} />
       )}
 
-      {/* 8-Stage Execution Timeline */}
-      <Panel title="Eight-Stage Pipeline Timeline">
+      {/* 8-Stage Pipeline */}
+      <Panel
+        dense
+        title="Scenario Pipeline"
+        aside={
+          <span className="font-mono text-xs text-ink-secondary">
+            Autonomy: <StatusPill status={data.controls.effective_autonomy} />
+          </span>
+        }
+      >
         <div className="grid gap-2 sm:grid-cols-4 lg:grid-cols-8">
           {data.stages.map((stage, idx) => (
             <div
               key={stage.name}
-              className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-center"
+              className="rounded-md border border-border-subtle bg-surface-elevated p-2.5 text-center"
             >
-              <div className="text-[10px] font-mono uppercase text-slate-500">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                 {idx + 1}. {stage.name}
               </div>
               <div className="mt-1.5">
@@ -254,22 +299,28 @@ export function ScenarioRunDetail({
         </div>
       </Panel>
 
-      {/* Operator Checkpoints & Controls */}
+      {/* Next Required Operator Action Cockpit */}
       <Panel
-        title="Operator Checkpoints & Actions"
+        dense
+        title="Operator Workflow & Checkpoints"
+        subtitle="Guided next actions keep you inside one coherent workflow without leaving the run."
         aside={
-          <span className="font-mono text-xs text-slate-400">
-            Autonomy: {data.controls.effective_autonomy} {data.controls.stopped ? "(STOPPED)" : ""}
-          </span>
+          data.next_actions.length > 0 ? (
+            <span className="font-mono text-xs text-tone-warning">
+              Next: {data.next_actions.join(" / ")}
+            </span>
+          ) : (
+            <span className="text-xs text-ink-muted">No action pending</span>
+          )
         }
       >
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-xs text-slate-400">
-              Operator Rationale:
+            <label className="flex flex-1 items-center gap-2 text-xs text-ink-secondary">
+              <span className="shrink-0 font-medium text-ink-primary">Rationale:</span>
               <input
                 aria-label="Operator rationale"
-                className={`ml-2 w-96 max-w-full ${fieldCls}`}
+                className="w-full max-w-xl rounded-md border border-border-subtle bg-canvas px-3 py-1.5 text-xs text-ink-primary"
                 value={rationale}
                 onChange={(e) => setRationale(e.target.value)}
                 maxLength={500}
@@ -278,46 +329,46 @@ export function ScenarioRunDetail({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {/* Agent checkpoint */}
             {ag?.checkpoint?.status === "pending" && (
               <>
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="primary"
                   disabled={!token || respondCheckpoint.isPending || rationale.trim().length < 8}
+                  loading={respondCheckpoint.isPending}
                   onClick={() => respondCheckpoint.mutate("approve")}
-                  className={btnCls}
                 >
                   Approve Agent Checkpoint
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
                   disabled={!token || respondCheckpoint.isPending || rationale.trim().length < 8}
                   onClick={() => respondCheckpoint.mutate("reject")}
-                  className={warnBtnCls}
                 >
                   Reject Agent Checkpoint
-                </button>
+                </Button>
               </>
             )}
 
-            {/* Attribution review */}
             {inv && ["proposed", "abstained", "more_evidence_requested"].includes(inv.status) && (
               <>
                 {inv.decision?.proposal && (
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
+                    variant="primary"
                     disabled={!token || reviewAttribution.isPending || rationale.trim().length < 8}
+                    loading={reviewAttribution.isPending}
                     onClick={() => reviewAttribution.mutate("confirm")}
-                    className={btnCls}
                   >
                     Confirm Attribution
-                  </button>
+                  </Button>
                 )}
                 {eligibleCandidates.length > 0 && (
                   <div className="flex items-center gap-1.5">
                     <select
                       aria-label="Correction candidate"
-                      className={fieldCls}
+                      className="rounded-md border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs text-ink-primary"
                       value={selectedCandidateId}
                       onChange={(e) => setSelectedCandidateId(e.target.value)}
                     >
@@ -328,8 +379,9 @@ export function ScenarioRunDetail({
                         </option>
                       ))}
                     </select>
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="secondary"
                       disabled={
                         !token ||
                         !selectedCandidateId ||
@@ -337,40 +389,38 @@ export function ScenarioRunDetail({
                         rationale.trim().length < 8
                       }
                       onClick={() => reviewAttribution.mutate("correct")}
-                      className={warnBtnCls}
                     >
                       Record Correction (Learn)
-                    </button>
+                    </Button>
                   </div>
                 )}
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="danger"
                   disabled={!token || reviewAttribution.isPending || rationale.trim().length < 8}
                   onClick={() => reviewAttribution.mutate("reject")}
-                  className={warnBtnCls}
                 >
                   Reject Attribution
-                </button>
+                </Button>
               </>
             )}
 
-            {/* Autonomy L2 (enable before safety proposal, or if blocked on autonomy) */}
             {inc &&
               inc.status === "ATTRIBUTED" &&
               data.scenario.requires_human_flow &&
               data.scenario_id !== "O" &&
               ["L0", "L1"].includes(data.controls.effective_autonomy) && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="secondary"
                   disabled={!token || setAutonomyL2.isPending}
+                  loading={setAutonomyL2.isPending}
                   onClick={() => setAutonomyL2.mutate()}
-                  className={warnBtnCls}
                 >
                   Enable L2 Autonomy
-                </button>
+                </Button>
               )}
 
-            {/* Safety evaluation */}
             {inc &&
               inc.status === "ATTRIBUTED" &&
               data.scenario.requires_human_flow &&
@@ -382,42 +432,42 @@ export function ScenarioRunDetail({
                   sf.decision.guards.some(
                     (g) => g.id === "autonomy" && g.outcome === "block",
                   ))) && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="primary"
                   disabled={!token || evaluateSafety.isPending}
+                  loading={evaluateSafety.isPending}
                   onClick={() => evaluateSafety.mutate()}
-                  className={btnCls}
                 >
-                  {evaluateSafety.isPending ? "Evaluating…" : "Evaluate Safety Guards"}
-                </button>
+                  Evaluate Safety Guards
+                </Button>
               )}
 
-            {/* Safety approval */}
             {sf?.approval?.status === "pending" && (
               <>
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="primary"
                   disabled={!token || approveSafety.isPending || rationale.trim().length < 8}
+                  loading={approveSafety.isPending}
                   onClick={() => approveSafety.mutate("approve")}
-                  className={btnCls}
                 >
                   Approve Remediation Proposal
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
                   disabled={!token || approveSafety.isPending || rationale.trim().length < 8}
                   onClick={() => approveSafety.mutate("reject")}
-                  className={warnBtnCls}
                 >
                   Reject Proposal
-                </button>
+                </Button>
               </>
             )}
 
-            {/* Start remediation */}
             {sf?.decision.status === "authorized" && !sg && data.scenario.recovery_profile && (
               <div className="flex flex-wrap items-center gap-2">
-                <label className="flex items-center gap-1.5 text-xs text-slate-300">
+                <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
                   <input
                     type="checkbox"
                     checked={acceleratedReplay}
@@ -425,95 +475,98 @@ export function ScenarioRunDetail({
                   />
                   Accelerated Development Replay (300s hold)
                 </label>
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="primary"
                   disabled={!token || startRemediation.isPending}
+                  loading={startRemediation.isPending}
                   onClick={() => startRemediation.mutate()}
-                  className={btnCls}
                 >
-                  {startRemediation.isPending ? "Starting…" : "Start Authorized Remediation"}
-                </button>
+                  Start Authorized Remediation
+                </Button>
               </div>
             )}
 
-            {/* Saga PR approval & closure */}
             {sg?.status === "waiting_for_review" && (
               <>
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="primary"
                   disabled={!token || reviewSaga.isPending || rationale.trim().length < 8}
+                  loading={reviewSaga.isPending}
                   onClick={() => reviewSaga.mutate("approve")}
-                  className={btnCls}
                 >
                   Approve Simulated PR &amp; Sync
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
                   disabled={!token || reviewSaga.isPending || rationale.trim().length < 8}
                   onClick={() => reviewSaga.mutate("reject")}
-                  className={warnBtnCls}
                 >
                   Reject Simulated PR
-                </button>
+                </Button>
               </>
             )}
 
             {sg?.status === "verified" && (
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant="primary"
                 disabled={!token || reviewSaga.isPending || rationale.trim().length < 8}
+                loading={reviewSaga.isPending}
                 onClick={() => reviewSaga.mutate("close")}
-                className={btnCls}
               >
                 Close Eligible Incident
-              </button>
+              </Button>
             )}
           </div>
-
-          {!data.next_actions.length && (
-            <p className="text-xs text-slate-400">
-              No pending operator actions required for current state ({data.status}).
-            </p>
-          )}
         </div>
       </Panel>
 
-      {/* Simple Result & Acceptance Panel */}
+      {/* Scenario Acceptance Panel */}
       <Panel
         title="Scenario Result & Independent Acceptance"
-        aside={<StatusPill status={acc.status} />}
+        subtitle="Execution completion does not imply acceptance pass; assertions evaluate the persisted engine outcomes independently."
+        aside={
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs text-ink-secondary">
+              {acc.passed_count}/{acc.total_count} assertions
+            </span>
+            <StatusPill status={acc.status} />
+          </div>
+        }
       >
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs space-y-2">
-            <h3 className="font-semibold text-white">Expected Behavior</h3>
-            <p className="text-slate-300">{acc.expected_summary}</p>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pt-1 text-slate-400">
-              <dt>Incident:</dt><dd>{data.scenario.expected_incident}</dd>
-              <dt>Attribution:</dt><dd>{data.scenario.expected_attribution}</dd>
-              <dt>Safety:</dt><dd>{data.scenario.expected_safety}</dd>
-              <dt>Remediation:</dt><dd>{data.scenario.expected_remediation}</dd>
-              <dt>Verification:</dt><dd>{data.scenario.expected_verification}</dd>
+          <div className="rounded-lg border border-border-subtle bg-surface-elevated p-3.5 text-xs space-y-2">
+            <h3 className="font-semibold text-ink-primary">Expected Behavior</h3>
+            <p className="text-ink-secondary">{acc.expected_summary}</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pt-1 text-ink-secondary">
+              <dt className="font-medium text-ink-primary">Incident:</dt>
+              <dd>{data.scenario.expected_incident}</dd>
+              <dt className="font-medium text-ink-primary">Attribution:</dt>
+              <dd>{data.scenario.expected_attribution}</dd>
+              <dt className="font-medium text-ink-primary">Safety:</dt>
+              <dd>{data.scenario.expected_safety}</dd>
+              <dt className="font-medium text-ink-primary">Remediation:</dt>
+              <dd>{data.scenario.expected_remediation}</dd>
+              <dt className="font-medium text-ink-primary">Verification:</dt>
+              <dd>{data.scenario.expected_verification}</dd>
             </dl>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs space-y-2">
-            <h3 className="font-semibold text-white">
-              Observed Behavior ({acc.passed_count}/{acc.total_count} checks)
-            </h3>
-            <ul className="space-y-1.5">
+          <div className="rounded-lg border border-border-subtle bg-surface-elevated p-3.5 text-xs space-y-2">
+            <h3 className="font-semibold text-ink-primary">Observed Checks</h3>
+            <ul className="space-y-2">
               {acc.checks.map((c) => (
                 <li key={c.name} className="flex items-start gap-2">
-                  <span
-                    className={`mt-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                      c.passed
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-red-500/20 text-red-300"
-                    }`}
-                  >
-                    {c.passed ? "PASS" : "WAIT/FAIL"}
-                  </span>
-                  <div>
-                    <div className="font-mono text-slate-200">{c.name}</div>
-                    <div className="text-slate-400">{c.detail}</div>
+                  {c.passed ? (
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-tone-success" />
+                  ) : (
+                    <Clock className="mt-0.5 size-4 shrink-0 text-tone-warning" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-mono font-medium text-ink-primary">{c.name}</div>
+                    <div className="text-ink-secondary">{c.detail}</div>
                   </div>
                 </li>
               ))}
@@ -522,296 +575,332 @@ export function ScenarioRunDetail({
         </div>
       </Panel>
 
-      {/* Detailed Stage Data */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Observe / SLO */}
-        <Panel title="Observe — SLO & Exclusions">
+      {/* Stage Details Grid */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Observe */}
+        <Panel title="Observe — SLO & Exclusions" dense>
           {!ev ? (
-            <p className="text-xs text-slate-500">Waiting for evaluation…</p>
+            <p className="text-xs text-ink-muted">Waiting for reliability evaluation…</p>
           ) : (
-            <div className="space-y-2 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <span className="text-slate-500">Eligible SLI:</span>{" "}
-                  <span className="font-mono text-white">{pct(ev.window.sli)}</span>
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  <div className="text-ink-muted">Eligible SLI</div>
+                  <div className="mt-0.5 font-mono font-semibold text-ink-primary">{formatPct(ev.window.sli)}</div>
                 </div>
-                <div>
-                  <span className="text-slate-500">Raw Attempt SLI:</span>{" "}
-                  <span className="font-mono text-slate-300">{pct(ev.raw_sli)}</span>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  <div className="text-ink-muted">Raw Attempt SLI</div>
+                  <div className="mt-0.5 font-mono font-semibold text-ink-primary">{formatPct(ev.raw_sli)}</div>
                 </div>
-                <div>
-                  <span className="text-slate-500">Failed / Eligible:</span>{" "}
-                  <span className="font-mono text-white">
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  <div className="text-ink-muted">Failed / Eligible</div>
+                  <div className="mt-0.5 font-mono font-semibold text-ink-primary">
                     {ev.window.failed} / {ev.window.eligible}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Burn / Coverage:</span>{" "}
-                  <span className="font-mono text-white">
-                    {ev.window.burn ? `${Number(ev.window.burn).toFixed(2)}×` : "—"} ·{" "}
-                    {ev.window.coverage_seconds}s
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Latency p99:</span>{" "}
-                  <span className="font-mono text-white">
-                    {ev.latency.p99 ? `${ev.latency.p99} ms` : "—"} (violated:{" "}
-                    {String(ev.latency.violated)})
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Incident:</span>{" "}
-                  <span className="font-mono text-white">
-                    {inc ? `${inc.id} (${inc.severity} · ${inc.status})` : "None (healthy)"}
-                  </span>
-                </div>
-              </div>
-              <div className="border-t border-slate-800 pt-2">
-                <div className="font-medium text-slate-400">Exclusions applied:</div>
-                {ev.exclusions.map((ex) => (
-                  <div key={ex.rule} className="mt-1 flex justify-between text-slate-300">
-                    <span>{ex.rule}</span>
-                    <span className="font-mono">
-                      {ex.observations} obs · without rule {pct(ex.counterfactual.sli)}
-                    </span>
                   </div>
-                ))}
+                </div>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  <div className="text-ink-muted">Burn / Coverage</div>
+                  <div className="mt-0.5 font-mono text-ink-primary">
+                    {ev.window.burn ? `${Number(ev.window.burn).toFixed(2)}x` : "—"} · {ev.window.coverage_seconds}s
+                  </div>
+                </div>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  <div className="text-ink-muted">Latency p99</div>
+                  <div className="mt-0.5 font-mono text-ink-primary">
+                    {ev.latency.p99 ? `${ev.latency.p99} ms` : "—"}
+                  </div>
+                </div>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  <div className="text-ink-muted">Incident</div>
+                  <div className="mt-0.5">
+                    {inc ? (
+                      <IdBadge id={inc.id} keep={8} onClick={() => onOpenIncident(inc.id)} />
+                    ) : (
+                      <span className="font-mono text-ink-primary">None</span>
+                    )}
+                  </div>
+                </div>
               </div>
+              {ev.exclusions.length > 0 && (
+                <div className="space-y-1 border-t border-border-subtle pt-2">
+                  <div className="font-medium text-ink-primary">Exclusions Applied</div>
+                  {ev.exclusions.map((ex) => (
+                    <div key={ex.rule} className="flex justify-between text-ink-secondary">
+                      <span>{ex.rule}</span>
+                      <span className="font-mono">
+                        {ex.observations} obs · without rule {formatPct(ex.counterfactual.sli)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </Panel>
 
         {/* Correlate & Attribute */}
-        <Panel title="Correlate, Attribute & Learn">
+        <Panel title="Correlate & Attribute" dense>
           {!inv ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-ink-muted">
               {data.scenario.requires_agent || data.scenario.requires_human_flow
                 ? "Waiting for investigation…"
                 : "Not required for this scenario."}
             </p>
           ) : (
             <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-slate-400">{inv.id}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <IdBadge id={inv.id} keep={12} />
                 <StatusPill status={inv.status} />
               </div>
+
               {proposedCandidate ? (
-                <div className="rounded border border-emerald-500/30 bg-emerald-500/5 p-2.5">
-                  <div className="font-semibold text-emerald-300">
-                    Proposed: {proposedCandidate.mechanism} · {proposedCandidate.target}
-                  </div>
-                  <div className="mt-1 text-slate-300">
-                    Change: {proposedCandidate.change_id ?? "dependency"} ·{" "}
-                    {proposedCandidate.evidence.length} evidence links
-                  </div>
-                </div>
+                <ConfigDiffViewer
+                  origin="Historical Change"
+                  resourceKind={changeRecord?.object.kind}
+                  resourceName={proposedCandidate.target ?? changeRecord?.object.name}
+                  namespace={changeRecord?.object.namespace}
+                  source={changeRecord?.source}
+                  revision={changeRecord?.id}
+                  fields={proposedCandidate.fields}
+                />
               ) : (
-                <div className="rounded border border-amber-500/30 bg-amber-500/5 p-2.5 text-amber-200">
-                  Abstained ({inv.decision?.reason}): {inv.decision?.review_question}
+                <div className="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 p-2.5 text-tone-warning">
+                  <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                  <div>
+                    <div className="font-semibold">Attribution Abstained</div>
+                    <p className="mt-0.5 text-ink-secondary">{inv.decision?.reason ?? "Insufficient causal evidence"}</p>
+                  </div>
                 </div>
               )}
 
               {!!inv.correlation?.gaps.length && (
-                <div className="text-amber-200">
-                  Gaps: {inv.correlation.gaps.slice(0, 3).join("; ")}
-                </div>
-              )}
-
-              {!!inv.learning?.advisories.length && (
-                <div className="rounded border border-sky-500/30 bg-sky-500/5 p-2 text-sky-200">
-                  Learn advisory ({inv.learning.advisories.length}):{" "}
-                  {inv.learning.advisories[0]?.note}
+                <div className="rounded border border-amber-500/30 bg-amber-500/10 p-2 text-tone-warning">
+                  Evidence gaps: {inv.correlation.gaps.join("; ")}
                 </div>
               )}
 
               {!!inv.correlation?.signals.length && (
                 <div>
-                  <div className="mb-1 text-slate-400">Evidence references (click to inspect):</div>
+                  <div className="mb-1.5 font-medium text-ink-primary">
+                    Linked Evidence Signals ({inv.correlation.signals.length})
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {inv.correlation.signals.slice(0, 8).map((s) => (
+                    {inv.correlation.signals.slice(0, 8).map((sig) => (
                       <button
-                        key={s.id}
+                        key={sig.id}
                         type="button"
-                        onClick={() => setSelectedEvidenceId(s.id)}
-                        className="rounded border border-slate-700 px-2 py-0.5 font-mono text-[11px] text-sky-300 hover:bg-slate-800"
+                        onClick={() => setDrawerSignal(sig)}
+                        className="rounded border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] text-ink-secondary hover:border-brand/50 hover:text-brand"
                       >
-                        {s.kind}:{s.service}
+                        {sig.kind}:{sig.id.slice(-6)}
                       </button>
                     ))}
                   </div>
-                  {selectedEvidence && (
-                    <pre className="mt-2 max-h-36 overflow-auto rounded bg-slate-950 p-2 text-[11px] text-slate-300">
-                      {JSON.stringify(selectedEvidence, null, 2)}
-                    </pre>
+                </div>
+              )}
+            </div>
+          )}
+        </Panel>
+
+        {/* Safety */}
+        <Panel title="Decide — Independent Safety Guards" dense>
+          {!sf ? (
+            <p className="text-xs text-ink-muted">No safety evaluation recorded yet.</p>
+          ) : (
+            <div className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <IdBadge id={sf.id} keep={10} />
+                <div className="flex items-center gap-2">
+                  {sf.decision.risk && <StatusPill status={sf.decision.risk} />}
+                  <StatusPill status={sf.decision.status} />
+                </div>
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {sf.decision.guards.map((g) => (
+                  <div
+                    key={g.id}
+                    className="flex items-center justify-between gap-2 rounded border border-border-subtle bg-surface-elevated px-2.5 py-1.5"
+                    title={g.reason}
+                  >
+                    <span className="truncate font-mono text-ink-primary">{g.id}</span>
+                    <StatusPill status={g.outcome} />
+                  </div>
+                ))}
+              </div>
+              <ConfigDiffViewer
+                origin={sf.decision.status === "authorized" ? "Authorized Remediation" : "Proposed Remediation"}
+                resourceKind={sf.proposal.target.kind}
+                resourceName={sf.proposal.target.name}
+                namespace={sf.proposal.target.namespace}
+                revision={sf.proposal.revision}
+                provenance={sf.proposal.provenance}
+                fields={sf.proposal.fields.map((f) => ({ ...f, operation: "restore" }))}
+              />
+            </div>
+          )}
+        </Panel>
+
+        {/* Remediation & Verification */}
+        <Panel title="Remediate & Verify — Saga & Recovery Hold" dense>
+          {!sg ? (
+            <p className="text-xs text-ink-muted">No remediation Saga triggered for this run.</p>
+          ) : (
+            <div className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <IdBadge id={sg.id} keep={10} />
+                <StatusPill status={sg.status} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  <div className="text-ink-muted">Simulated PR / CI / Sync</div>
+                  <div className="mt-0.5 font-mono text-ink-primary">
+                    {sg.pull_request.status} / {sg.ci ?? "—"} / {sg.sync ?? "—"}
+                  </div>
+                </div>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  <div className="text-ink-muted">Applied Revision</div>
+                  <div className="mt-0.5 font-mono text-ink-primary">
+                    {sg.applied_revision ? sg.applied_revision.slice(0, 14) : "None"}
+                  </div>
+                </div>
+              </div>
+              {sg.verification && (
+                <div className="rounded-md border border-border-subtle bg-surface-elevated p-3 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-ink-primary">Independent Verification</span>
+                    <StatusPill status={sg.verification.status} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-ink-secondary">
+                    <div>
+                      Cause removed:{" "}
+                      <strong className={sg.verification.cause_removed ? "text-tone-success" : "text-tone-danger"}>
+                        {String(sg.verification.cause_removed)}
+                      </strong>
+                    </div>
+                    <div>
+                      Symptoms resolved:{" "}
+                      <strong className={sg.verification.symptoms_resolved ? "text-tone-success" : "text-tone-danger"}>
+                        {String(sg.verification.symptoms_resolved)}
+                      </strong>
+                    </div>
+                  </div>
+                  {sg.verification.window && (
+                    <div className="font-mono text-[11px] text-ink-muted">
+                      Hold {sg.verification.hold_seconds}s · eligible {sg.verification.window.eligible} · failed{" "}
+                      {sg.verification.window.failed} · SLI {formatPct(sg.verification.window.sli)}
+                    </div>
                   )}
                 </div>
               )}
             </div>
           )}
         </Panel>
+      </div>
 
-        {/* AI Agent Trajectory */}
-        <Panel title="AI Agent Session & Guardrails">
-          {!ag ? (
-            <p className="text-xs text-slate-500">
-              {data.scenario.requires_agent
-                ? "Waiting for bounded agent session…"
-                : "Agent not triggered for this scenario."}
-            </p>
-          ) : (
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-slate-300">
-                  {ag.id} · {ag.provider ?? "rules"} {ag.model ? `(${ag.model})` : ""}
-                </span>
-                <StatusPill status={ag.state} />
-              </div>
-              <p className="text-slate-400">
-                Steps {ag.usage.steps ?? 0} · Tools {ag.usage.tool_calls ?? 0} · Rejections{" "}
-                {ag.usage.errors ?? 0} · Tokens {ag.usage.actual_total_tokens ?? 0}
-              </p>
-              <div className="max-h-44 space-y-1 overflow-auto">
-                {data.trajectory.map((evItem) => (
-                  <div
-                    key={evItem.version}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 px-2 py-1"
-                  >
-                    <span className="font-mono text-slate-200">
-                      {evItem.step ? `S${evItem.step}` : `E${evItem.version}`}{" "}
-                      {evItem.tool ?? evItem.kind}
-                    </span>
-                    <span className="text-slate-400">
-                      {evItem.reason ?? evItem.outcome ?? evItem.provider_status ?? ""}
-                      {evItem.suspicious_evidence ? " · SUSPICIOUS_FLAGGED" : ""}
-                    </span>
+      {/* Persisted Events & Traces */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Panel title="Persisted Scenario Timeline" dense>
+          <div className="max-h-64 space-y-1.5 overflow-y-auto text-xs">
+            {[
+              { kind: "scenario_launched", detail: `Mode: ${data.reasoning_mode}`, at: data.created_at },
+              ...(inv?.events ?? []).map((e) => ({
+                kind: e.type,
+                detail: `Investigation v${e.version}`,
+                at: e.at,
+              })),
+              ...(data.trajectory ?? []).map((e) => ({
+                kind: e.tool ?? e.kind,
+                detail: e.reason ?? (e.provider ? `${e.provider}` : undefined),
+                at: e.at,
+              })),
+              ...(sg?.events ?? []).map((e) => ({
+                kind: e.kind,
+                detail: e.details?.status,
+                at: e.at,
+              })),
+            ]
+              .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+              .map((evt, idx) => (
+                <div
+                  key={`${evt.at}-${idx}`}
+                  className="flex items-start justify-between gap-2 rounded border border-border-subtle bg-surface-elevated px-3 py-1.5"
+                >
+                  <div>
+                    <span className="font-mono font-medium text-ink-primary">{formatHumanLabel(evt.kind)}</span>
+                    {evt.detail && <span className="ml-2 text-ink-secondary">{evt.detail}</span>}
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
+                  <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                    {formatBstShort(evt.at)}
+                  </span>
+                </div>
+              ))}
+          </div>
         </Panel>
 
-        {/* Safety & Remediation / Verification */}
-        <Panel title="Decide, Remediate & Verify">
+        <Panel title="Linked Distributed Traces & Extra Incidents" dense>
           <div className="space-y-3 text-xs">
-            {sf ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-slate-300">
-                    Safety {sf.id.slice(-10)} · {sf.proposal.target.kind}/
-                    {sf.proposal.target.namespace}/{sf.proposal.target.name}
-                  </span>
-                  <StatusPill status={sf.decision.status} />
+            {traceIds.length === 0 ? (
+              <p className="text-ink-muted">No distributed trace identifiers recorded yet for this run.</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {traceIds.map((tid) => (
+                  <Button
+                    key={tid}
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onOpenTrace(tid)}
+                  >
+                    Trace {tid.slice(0, 12)}… ↗
+                  </Button>
+                ))}
+              </div>
+            )}
+            {data.extra_incidents.length > 0 && (
+              <div className="border-t border-border-subtle pt-2">
+                <div className="mb-1.5 font-medium text-ink-primary">
+                  Additional Storm Incidents ({data.extra_incidents.length})
                 </div>
-                <div className="grid grid-cols-2 gap-1">
-                  {sf.decision.guards.map((g) => (
-                    <div
-                      key={g.id}
-                      className="flex items-center justify-between rounded border border-slate-800 px-2 py-1"
-                    >
-                      <span className="text-slate-300">{g.id}</span>
-                      <span
-                        className={
-                          g.outcome === "pass"
-                            ? "text-emerald-300"
-                            : g.outcome === "block"
-                              ? "text-red-300"
-                              : "text-amber-300"
-                        }
-                      >
-                        {g.outcome}
-                      </span>
+                <div className="space-y-1">
+                  {data.extra_incidents.map((ex) => (
+                    <div key={ex.id} className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <StatusPill status={ex.severity} />
+                        <span className="font-mono text-ink-primary">{ex.service}</span>
+                        <IdBadge id={ex.id} keep={8} onClick={() => onOpenIncident(ex.id)} />
+                      </div>
+                      <StatusPill status={ex.status ?? "OPEN"} />
                     </div>
                   ))}
                 </div>
-              </div>
-            ) : (
-              <p className="text-slate-500">No safety evaluation recorded.</p>
-            )}
-
-            {sg && (
-              <div className="space-y-2 border-t border-slate-800 pt-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-slate-300">Saga {sg.id.slice(-10)}</span>
-                  <StatusPill status={sg.status} />
-                </div>
-                <p className="text-slate-400">
-                  PR: {sg.pull_request.status} · CI: {sg.ci ?? "pending"} · Sync:{" "}
-                  {sg.sync ?? "pending"}
-                </p>
-                {sg.verification && (
-                  <div className="rounded border border-slate-800 bg-slate-950/70 p-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-white">Verification</span>
-                      <StatusPill status={sg.verification.status} />
-                    </div>
-                    <p className="mt-1 text-slate-300">
-                      Cause removed: {String(sg.verification.cause_removed)} · Symptoms resolved:{" "}
-                      {String(sg.verification.symptoms_resolved)}
-                      {sg.verification.sustaining_mechanism
-                        ? ` · ${sg.verification.sustaining_mechanism}`
-                        : ""}
-                    </p>
-                    {sg.verification.window && (
-                      <p className="text-slate-400">
-                        Hold {sg.verification.window.coverage_seconds}s ·{" "}
-                        {sg.verification.window.eligible} eligible ·{" "}
-                        {sg.verification.window.failed} failed
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {data.alert_groups && data.scenario_id === "O" && (
-              <div className="space-y-1 border-t border-slate-800 pt-2">
-                <div className="font-semibold text-white">Alert Storm Grouping</div>
-                <p className="text-slate-400">
-                  Groups: {data.alert_groups.groups.length} · Ungrouped:{" "}
-                  {data.alert_groups.ungrouped.length}
-                </p>
-                {data.alert_groups.groups.map((g) => (
-                  <div key={g.primary} className="rounded border border-slate-800 p-2">
-                    <span className="text-emerald-300">Cause: {g.dependency}</span> ·{" "}
-                    {g.members.map((m) => m.service).join(", ")}
-                  </div>
-                ))}
               </div>
             )}
           </div>
         </Panel>
       </div>
 
-      {/* Distributed Trace Inspector */}
-      {traceIds.length > 0 && (
-        <Panel title="Operational Traces (Tempo)">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-400">Recorded trace IDs:</span>
-            {traceIds.map((tid) => (
-              <button
-                key={tid}
-                type="button"
-                onClick={() => setTraceIdToInspect(tid)}
-                className="rounded border border-slate-700 px-2 py-1 font-mono text-sky-300 hover:bg-slate-800"
-              >
-                {tid.slice(0, 12)}…
-              </button>
-            ))}
-          </div>
-          {traceQuery.isFetching && (
-            <p className="mt-2 text-xs text-slate-400">Querying Tempo trace…</p>
-          )}
-          {traceQuery.isError && (
-            <p className="mt-2 text-xs text-amber-300">{traceQuery.error.message}</p>
-          )}
-          {traceQuery.data && (
-            <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-950 p-3 text-[11px] text-slate-300">
-              {JSON.stringify(traceQuery.data, null, 2)}
+      {/* Untrusted Signal Inspection Drawer */}
+      <Drawer
+        open={Boolean(drawerSignal)}
+        onClose={() => setDrawerSignal(null)}
+        title={drawerSignal ? `Signal Evidence: ${drawerSignal.id}` : "Signal Evidence"}
+        subtitle={drawerSignal ? `${drawerSignal.source} · ${drawerSignal.locator}` : undefined}
+      >
+        {drawerSignal && (
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill status={drawerSignal.kind} tone="info" />
+              <ProvenanceBadge provenance={drawerSignal.provenance} />
+              <span className="font-mono text-ink-secondary">{formatBst(drawerSignal.at)}</span>
+            </div>
+            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-ink-primary">
+              Untrusted telemetry payload rendered strictly as escaped plain text.
+            </div>
+            <pre className="overflow-x-auto rounded-lg border border-border-subtle bg-canvas p-3 font-mono text-[11px] text-ink-primary">
+              {JSON.stringify(drawerSignal.attributes, null, 2)}
             </pre>
-          )}
-        </Panel>
-      )}
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 }

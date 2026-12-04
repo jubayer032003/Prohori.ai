@@ -58,3 +58,7 @@ and native exemplar acceptance. DEFER-008 now has a confirmed-cause grouping pro
 
 See [Phase 8.1 validation](verification/phase-8.1-validation.md) for the targeted closure.
 Full Scenario O, the remaining A–R variants, and the organizer fixture suite stay open.
+
+## Phase 9 Ultimate Edition checkpoint
+
+The 17-route operator console, interactive Service Topology, Evidence Explorer, Distributed Trace Waterfall, Approval Inbox, Recovery Verification, immutable Audit History, and Learning & Calibration views are live and verified against `specification-derived` development fixtures (see [Phase 9 validation](verification/phase-9-validation.md)). All underlying external/production deferral items remain open: official organizer fixtures (`DEFER-004`, `DEFER-009`), live backend exemplars (`DEFER-006`), real GitHub PR / controller-native GitOps (`DEFER-010`, `DEFER-016`), sustained multi-service load (`DEFER-002`), pure-Groq budget optimization, and external alert routing (`DEFER-015`).

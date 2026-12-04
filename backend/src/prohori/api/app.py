@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 import httpx
-from fastapi import FastAPI, HTTPException, Path, Request, Response, status
+from fastapi import FastAPI, HTTPException, Path, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from sqlalchemy.exc import SQLAlchemyError
@@ -223,6 +223,49 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 return await recent_alert_groups(resolved_database, datetime.now(UTC))
         except (SQLAlchemyError, TimeoutError) as exc:
             raise HTTPException(status_code=503, detail="Alert grouping unavailable") from exc
+
+    @app.get("/api/v1/platform/audit-events", tags=["system"])
+    async def audit_events(
+        request: Request,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        aggregate_id: str | None = None,
+        event_type: str | None = None,
+        since: datetime | None = None,
+    ) -> dict:
+        if not await request.app.state.database.ready():
+            raise HTTPException(status_code=503, detail="Audit event store is unavailable")
+        try:
+            async with asyncio.timeout(2):
+                items = await platform.audit_events(
+                    limit=limit,
+                    aggregate_id=aggregate_id,
+                    event_type=event_type,
+                    since=since,
+                )
+        except (SQLAlchemyError, TimeoutError) as exc:
+            raise HTTPException(status_code=503, detail="Audit events unavailable") from exc
+        return {"items": items}
+
+    @app.get("/api/v1/services/topology", tags=["catalog"])
+    async def service_topology(request: Request) -> dict:
+        if not await request.app.state.database.ready():
+            raise HTTPException(status_code=503, detail="Service catalog database is unavailable")
+        async with request.app.state.database.session() as session:
+            values = await SqlServiceRepository(session).list()
+        deps = await platform.dependencies()
+        return {
+            "services": [
+                ServiceResponse(
+                    id=item.id.value,
+                    name=item.name,
+                    owning_team=item.owning_team,
+                    edge_path=item.edge_path,
+                    critical_path=item.critical_path,
+                ).model_dump()
+                for item in values
+            ],
+            "dependencies": deps,
+        }
 
     @app.get("/api/v1/services", response_model=list[ServiceResponse], tags=["catalog"])
     async def services(request: Request) -> list[ServiceResponse]:

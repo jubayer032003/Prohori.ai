@@ -3,8 +3,7 @@ import type { CalibrationSummary, LearningAdvisory } from "./learning";
 import type { Investigation } from "./investigation";
 import type { Saga } from "./remediation";
 import type { SafetyEvaluation } from "./safety";
-import type { AlertGroups } from "../pages/Platform";
-import type { Evaluation } from "../pages/Reliability";
+import type { AlertGroups, Evaluation } from "./models";
 
 export type ReasoningMode = "deterministic" | "live_ai";
 

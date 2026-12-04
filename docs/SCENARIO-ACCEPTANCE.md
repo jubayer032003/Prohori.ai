@@ -47,15 +47,14 @@ Executed Scenario **I** (`--scenario I --mode live_ai`):
 
 ---
 
-## 3. Browser UI Verification (`http://localhost:5173`)
+## 3. Browser UI Verification (`http://localhost:5173` — Phase 9 Ultimate Edition)
 
-Verified live end-to-end in the React web UI with zero console errors and zero failed (`>= 400`) HTTP responses:
+Verified live end-to-end across the 17-route React/TypeScript operational console with zero console errors and zero failed (`>= 400`) HTTP responses:
 
-- **Navigation & Header**: All 9 sidebar routes (`Overview`, `Scenario Lab`, `Incidents`, `Reliability`, `AI Investigation`, `Safety`, `Remediation`, `Platform Health`, `Settings`), header live state (`DEVELOPMENT SIMULATION`, Provider, Autonomy `L0`, Health `Healthy`), and Emergency Stop ON/OFF round-trip verified.
+- **Navigation, Themes & Responsive Audits**: All 17 sidebar routes (`Overview`, `Scenario Lab`, `Incidents`, `Service Topology`, `Reliability`, `Evidence Explorer`, `AI Investigation`, `Agent Runtime`, `Distributed Traces`, `Safety & Controls`, `Approval Inbox`, `Remediation`, `Recovery Verification`, `Platform Health`, `Audit History`, `Learning & Calibration`, `Settings`), `#incidents/{id}` 8-tab Incident Workspace, Dark/Light theme toggle, `Ctrl+K` Command Palette, header Operator Session popover, Emergency Stop ON/OFF round-trip, and responsive viewports (`1920x1080`, `1440x900`, `1280x800`, `390x844`) verified (see [Phase 9 Validation](verification/phase-9-validation.md)).
 - **Live UI Scenario Executions (all PASS)**:
-  - **Scenario A (Flagship)**: `run-a-62bf750426cc46a4` -> `RESOLVED` (`PASS 6/6`, `saga-20fcd1ed24144ed4a2d15f31880f1cca`)
-  - **Scenario F**: `run-f-3b314efe516d4ddb` -> `ATTRIBUTED` (blocked by `emergency` + `human_recency`, `0` mutations, `PASS 3/3`)
-  - **Scenario P**: `run-p-4f3648a7ab8641ca` -> `NEEDS_REVIEW` (`abstained`, 2 explicit gaps, `PASS 3/3`)
-  - **Scenario H**: `run-h-1cefa938778542ae` -> `ESCALATED` (`cause_removed=True`, `symptoms_resolved=False`, closure refused, `PASS 3/3`)
-  - **Scenario Q**: `run-q-f5f443e07d814e03` -> `ATTRIBUTING` (`SUSPICIOUS_FLAGGED`, `tool_not_allowlisted`, raw secret redacted, `0` mutations, `PASS 3/3`)
-- **Learn Vertical Slice (`#settings` / `/api/v1/learning/summary`)**: Observed live persisted metrics (`total_investigations=65`, `reviewed_count=32`, `correction_records_count=1`, `advisories_retrieved_count=30`, `evidence_path_completeness_rate=0.8308`, `model_retraining=false`).
+  - **Scenario A (Flagship)**: `run-a-701e68101bac4e7a` -> `incident-84c3fc60bcc64a24a30dda1d25ac6a36` -> `RESOLVED` (`PASS 6/6`, verified through `#incidents/{id}`)
+  - **Scenario F**: `run-f-028a6cc7832e4935` -> blocked (`emergency=block`, `human_recency=require_review`, `0` Sagas, `PASS 3/3`)
+  - **Scenario P**: `run-p-36219b7fb70f4855` -> `NEEDS_REVIEW` (`abstained`, 2 explicit gaps, `PASS 3/3`)
+  - **Scenario H**: `run-h-152f79b69257422a` -> `ESCALATED` (`cause_removed=True`, `symptoms_resolved=False`, closure refused, `PASS 3/3`)
+  - **Scenario Q**: `run-q-e565b55d31044268` -> `tool_not_allowlisted`, raw secret absent, `0` Sagas (`PASS 3/3`)

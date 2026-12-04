@@ -10,7 +10,7 @@ PROHORI.AI investigates service incidents in the fictional Kolapata Pay mesh. Th
 - Framework-free domain, ten mandatory ports, eight-stage pipeline contracts and exact incident lifecycle.
 - PostgreSQL/Alembic foundation with event stream, CQRS projection, transactional outbox and idempotency records.
 - Repeatable seed for eight documented services.
-- React/Vite/strict TypeScript/Tailwind overview using live API data.
+- 17-route React/Vite/strict TypeScript/Tailwind operational console (Overview, Scenario Lab, Unified Incident Workspace, Service Topology, Reliability, Evidence Explorer, Investigation, Agent Runtime, Distributed Traces, Safety, Approval Inbox, Remediation, Recovery Verification, Platform Health, Audit History, Learning, Settings) with Dark/Light themes, bundled Inter & JetBrains Mono variable fonts, and `Ctrl+K` Command Palette using live API data.
 - Real Collector, Prometheus, Loki and Tempo with OTLP replay and bounded live queries.
 - Validated fixture provenance, durable checkpoints, exact correlation and explicit evidence gaps.
 - Durable investigations, four-source change coverage, structured configuration diffs, ranked causes and explicit abstention.
@@ -18,7 +18,7 @@ PROHORI.AI investigates service incidents in the fictional Kolapata Pay mesh. Th
 - Groq Cloud (`openai/gpt-oss-120b`) OpenAI-compatible LLM integration with free-tier token optimization, progressive evidence disclosure, shared rate limiting, and deterministic rules fallback.
 - Architecture, unit, contract and opt-in PostgreSQL integration tests.
 
-See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status.
+See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status, along with [Phase 9 Specification](docs/specifications/phase-09.md), [Design System](docs/design-system.md), [Frontend Architecture](docs/frontend-architecture.md), [Frontend API Contracts](docs/frontend-api-contracts.md), [Operator Guide](docs/operator-guide.md), and [Phase 9 Validation](docs/verification/phase-9-validation.md).
 
 ## Demonstration Quick Start (Scenario Lab A–R)
 
@@ -139,6 +139,7 @@ ruff check .
 ruff format --check .
 
 cd ../frontend
+pnpm test
 pnpm lint
 pnpm typecheck
 pnpm build

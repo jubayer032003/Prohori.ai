@@ -1,34 +1,35 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Moon, OctagonAlert, ShieldOff, Sun } from "lucide-react";
 import { api } from "../api/client";
+import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
+import { ErrorState, PageHeader, SkeletonBlock } from "../components/ui/States";
 import { StatusPill } from "../components/ui/StatusPill";
+import { useToast } from "../components/ui/toastContext";
 import { OperatorTokenBar } from "../context/OperatorAuth";
 import { useOperatorAuth } from "../context/operatorAuthContext";
+import { useTheme } from "../context/useTheme";
+import { formatBst } from "../lib/format";
 import type { Autonomy } from "../types/agent";
-
-const bst = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + " BST";
 
 export function Settings() {
   const { token } = useOperatorAuth();
+  const { theme, setTheme } = useTheme();
+  const toast = useToast();
   const queryClient = useQueryClient();
 
   const agentStatus = useQuery({
     queryKey: ["agent-status"],
     queryFn: api.agentStatus,
-    refetchInterval: 5000,
+    refetchInterval: 6000,
+  });
+  const readiness = useQuery({
+    queryKey: ["scenario-lab-readiness"],
+    queryFn: api.scenarioLabReadiness,
+    refetchInterval: 10000,
   });
   const slo = useQuery({ queryKey: ["slo"], queryFn: api.slo });
-  const learningSummary = useQuery({
-    queryKey: ["learning-summary"],
-    queryFn: api.learningSummary,
-    refetchInterval: 8000,
-  });
-  const corrections = useQuery({
-    queryKey: ["learning-corrections"],
-    queryFn: api.learningCorrections,
-    refetchInterval: 8000,
-  });
+  const monitoring = useQuery({ queryKey: ["monitoring"], queryFn: api.monitoring });
 
   const updateControls = useMutation({
     mutationFn: ({
@@ -46,33 +47,82 @@ export function Settings() {
         },
         token,
       ),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: ["agent-status"] });
       void queryClient.invalidateQueries({ queryKey: ["scenario-lab-readiness"] });
+      toast.push({
+        title: "Controls updated",
+        detail: `Autonomy: ${updated.effective_autonomy} · Stopped: ${String(updated.stopped)}`,
+        tone: "success",
+      });
     },
   });
 
   const controls = agentStatus.data?.controls;
   const provider = agentStatus.data?.providers;
-  const ls = learningSummary.data;
+  const rd = readiness.data;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-white">Settings &amp; Learn History</h1>
-        <p className="text-sm text-slate-400">
-          Operator credentials, autonomy controls, reasoning provider status, and R14 learning
-          correction records.
-        </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="Settings & Governance Controls"
+        subtitle="Appearance preferences, development operator session, global autonomy policy (L0–L3), read-only reasoning provider inventory, and SLO policy defaults."
+      />
+
+      {/* Appearance & Environment */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Panel dense title="Appearance & Theme" subtitle="Persisted locally in your browser.">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span className="text-ink-secondary">
+              Active color palette: <strong className="text-ink-primary">{theme === "dark" ? "Obsidian Dark" : "Daylight Light"}</strong>
+            </span>
+            <div className="inline-flex rounded-md border border-border-subtle bg-surface-elevated p-0.5">
+              <Button
+                size="sm"
+                variant={theme === "dark" ? "primary" : "ghost"}
+                icon={<Moon className="size-3.5" />}
+                onClick={() => setTheme("dark")}
+              >
+                Dark
+              </Button>
+              <Button
+                size="sm"
+                variant={theme === "light" ? "primary" : "ghost"}
+                icon={<Sun className="size-3.5" />}
+                onClick={() => setTheme("light")}
+              >
+                Light
+              </Button>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel dense title="Environment Profile (Read-Only)" subtitle="API keys and database credentials are never exposed to the browser.">
+          {readiness.isPending ? (
+            <SkeletonBlock rows={2} />
+          ) : rd ? (
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                <div className="text-ink-muted">Environment</div>
+                <div className="mt-0.5 font-mono font-semibold text-ink-primary">{rd.environment_label}</div>
+              </div>
+              <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                <div className="text-ink-muted">Simulator</div>
+                <div className="mt-0.5"><StatusPill status={rd.simulator_enabled ? "enabled" : "disabled"} /></div>
+              </div>
+            </div>
+          ) : null}
+        </Panel>
       </div>
 
-      <Panel title="Operator Session & Autonomy Controls">
-        <div className="space-y-4">
+      {/* Operator Session & Autonomy */}
+      <Panel dense title="Operator Authentication & Global Autonomy">
+        <div className="space-y-4 text-xs">
           <OperatorTokenBar />
           {controls && (
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <label className="text-slate-400">
-                Autonomy level:
+            <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle pt-3">
+              <label className="text-ink-secondary">
+                Configured autonomy:
                 <select
                   aria-label="Global autonomy"
                   disabled={!token || updateControls.isPending}
@@ -83,7 +133,7 @@ export function Settings() {
                       autonomy: e.target.value as Autonomy,
                     })
                   }
-                  className="ml-2 rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-200"
+                  className="ml-2 rounded-md border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs text-ink-primary"
                 >
                   <option value="L0">L0 · Observe</option>
                   <option value="L1">L1 · Suggest</option>
@@ -91,139 +141,97 @@ export function Settings() {
                   <option value="L3">L3 · Act within guardrails</option>
                 </select>
               </label>
-              <button
-                type="button"
+
+              <StatusPill status={`Effective: ${controls.effective_autonomy}`} tone={controls.stopped ? "danger" : "info"} />
+
+              <Button
+                size="sm"
+                variant={controls.stopped ? "primary" : "danger"}
+                icon={controls.stopped ? <ShieldOff className="size-3.5" /> : <OctagonAlert className="size-3.5" />}
                 disabled={!token || updateControls.isPending}
                 onClick={() =>
                   updateControls.mutate({
                     path: controls.stopped ? "kill-switch/deactivate" : "kill-switch/activate",
                   })
                 }
-                className="rounded border border-red-500/50 bg-red-950/60 px-3 py-1.5 text-red-200 disabled:opacity-40"
               >
-                {controls.stopped ? "Deactivate Emergency Stop" : "Activate Emergency Stop"}
-              </button>
-              <span className="text-slate-400">
-                Effective: <strong className="text-white">{controls.effective_autonomy}</strong>
-              </span>
+                {controls.stopped ? "Release Emergency Stop" : "Activate Emergency Stop"}
+              </Button>
+
+              {controls.changed_at && (
+                <span className="font-mono text-[11px] text-ink-muted">
+                  Updated {formatBst(controls.changed_at)}
+                </span>
+              )}
             </div>
           )}
-          {updateControls.isError && (
-            <p role="alert" className="text-xs text-red-300">
-              {updateControls.error.message}
-            </p>
-          )}
+          {updateControls.isError && <ErrorState error={updateControls.error} title="Control update failed" />}
         </div>
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Reasoning Provider & Rate Limits">
-          {provider ? (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
-              <dt className="text-slate-400">Primary provider</dt>
-              <dd className="font-mono text-white">
-                {provider.primary.provider} ({provider.primary.model ?? "none"}) ·{" "}
-                <StatusPill status={provider.primary.status} />
-              </dd>
-              <dt className="text-slate-400">Fallback</dt>
-              <dd className="font-mono text-slate-200">
-                {provider.fallback?.provider ?? "disabled"} ({provider.fallback?.status ?? "—"})
-              </dd>
-              {provider.rate_limit && (
-                <>
-                  <dt className="text-slate-400">Rate limits</dt>
-                  <dd className="font-mono text-slate-300">
-                    RPM {provider.rate_limit.rpm.used}/{provider.rate_limit.rpm.limit} · TPM{" "}
-                    {provider.rate_limit.tpm.used}/{provider.rate_limit.tpm.limit} · RPD{" "}
-                    {provider.rate_limit.rpd.used}/{provider.rate_limit.rpd.limit}
-                  </dd>
-                </>
-              )}
-            </dl>
+      {/* Reasoning Provider & SLO Policy */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Panel dense title="Reasoning Providers (Read-Only Server Config)">
+          {!provider ? (
+            <SkeletonBlock rows={3} />
           ) : (
-            <p className="text-xs text-slate-400">Loading provider status…</p>
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2.5">
+                  <div className="text-ink-muted">Primary</div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-ink-primary">
+                      {provider.primary.provider} / {provider.primary.model ?? "—"}
+                    </span>
+                    <StatusPill status={provider.primary.status} />
+                  </div>
+                </div>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2.5">
+                  <div className="text-ink-muted">Fallback</div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-ink-primary">
+                      {provider.fallback?.provider ?? "rules"}
+                    </span>
+                    <StatusPill status={provider.fallback?.status ?? "available"} />
+                  </div>
+                </div>
+              </div>
+              {provider.rate_limit && (
+                <div className="font-mono text-[11px] text-ink-secondary">
+                  Shared Rate Limit: RPM {provider.rate_limit.rpm.used}/{provider.rate_limit.rpm.limit} · TPM{" "}
+                  {provider.rate_limit.tpm.used}/{provider.rate_limit.tpm.limit} · RPD{" "}
+                  {provider.rate_limit.rpd.used}/{provider.rate_limit.rpd.limit}
+                </div>
+              )}
+            </div>
           )}
         </Panel>
 
-        <Panel title="SLO Policy Defaults">
-          {slo.data ? (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
-              <dt className="text-slate-400">Objective</dt>
-              <dd className="font-mono text-white">{(slo.data.target * 100).toFixed(2)}%</dd>
-              <dt className="text-slate-400">Budget window</dt>
-              <dd className="font-mono text-white">{slo.data.error_budget_window_days} days</dd>
-              <dt className="text-slate-400">Exclusions</dt>
-              <dd className="font-mono text-slate-300">{slo.data.exclusions.join(", ")}</dd>
-            </dl>
+        <Panel dense title="Monitoring & SLO Configuration (Read-Only)">
+          {!slo.data ? (
+            <SkeletonBlock rows={3} />
           ) : (
-            <p className="text-xs text-slate-400">Loading SLO configuration…</p>
+            <div className="space-y-2 text-xs text-ink-secondary">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  Target: <strong className="font-mono text-ink-primary">{(slo.data.target * 100).toFixed(2)}%</strong>
+                </div>
+                <div className="rounded border border-border-subtle bg-surface-elevated p-2">
+                  Budget Window: <strong className="font-mono text-ink-primary">{slo.data.error_budget_window_days}d</strong>
+                </div>
+              </div>
+              <div>Exclusions: {slo.data.exclusions.join(", ")}</div>
+              {monitoring.data && (
+                <div>
+                  Scheduled services ({monitoring.data.scheduled_services.length}):{" "}
+                  {monitoring.data.scheduled_services.join(", ") || "None"} · Notifications delivered:{" "}
+                  {monitoring.data.notifications.filter((n) => n.status === "delivered").length}
+                </div>
+              )}
+            </div>
           )}
         </Panel>
       </div>
-
-      {/* Learn Stage Summary & Correction History */}
-      <Panel title="Learn Stage — Attribution Calibration & Correction History (R14)">
-        {ls && (
-          <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <Stat label="Investigations" value={String(ls.total_investigations)} />
-              <Stat label="Reviewed" value={String(ls.reviewed_count)} />
-              <Stat label="Confirmed" value={String(ls.confirmed_count)} />
-              <Stat label="Corrected" value={String(ls.corrected_count)} />
-              <Stat label="Abstained" value={String(ls.abstained_count)} />
-              <Stat
-                label="Evidence Complete"
-                value={
-                  ls.evidence_path_completeness_rate == null
-                    ? "—"
-                    : `${(ls.evidence_path_completeness_rate * 100).toFixed(1)}%`
-                }
-              />
-            </div>
-            <p className="text-xs text-slate-400">
-              {ls.note} (Advisories retrieved across investigations: {ls.advisories_retrieved_count})
-            </p>
-          </div>
-        )}
-        <div className="mt-4">
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-            Persisted Operator Corrections ({corrections.data?.length ?? 0})
-          </h3>
-          {!corrections.data?.length ? (
-            <p className="text-xs text-slate-500">
-              No human attribution corrections recorded yet.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {corrections.data.slice(0, 15).map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded border border-slate-800 bg-slate-950/60 p-2.5 text-xs"
-                >
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <span className="font-medium text-white">
-                      {item.service} · {item.mechanism}
-                    </span>
-                    <span className="font-mono text-slate-400">{bst(item.corrected_at)}</span>
-                  </div>
-                  <p className="mt-1 text-slate-300">
-                    {item.actor}: {item.rationale}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-      <div className="text-[11px] uppercase text-slate-500">{label}</div>
-      <div className="mt-1 font-mono text-lg font-semibold text-white">{value}</div>
     </div>
   );
 }
