@@ -1,14 +1,19 @@
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from prohori.adapters.persistence import Database
+from prohori.adapters.persistence.monitoring import LocalInbox, SqlMonitoringStore
 from prohori.adapters.persistence.reliability import SqlReliabilityStore
 from prohori.adapters.telemetry.client import TelemetryGateway
+from prohori.adapters.telemetry.observations import LokiObservationSource
 from prohori.adapters.telemetry.ports import build_query_adapters
+from prohori.application.incident_commands import StartInvestigation
+from prohori.application.monitoring import Monitor
 from prohori.application.reliability import ReliabilityService
 from prohori.application.reliability_observe import ObserveReliability
 from prohori.application.replay import ReplayService
 from prohori.config import Settings, get_settings
+from prohori.domain.ports.contracts import IncidentCommand
 
 
 @dataclass(slots=True)
@@ -22,6 +27,8 @@ class Container:
     trace_query: object
     reliability: ReliabilityService
     observe_reliability: ObserveReliability
+    monitoring: Monitor
+    incident_command: IncidentCommand
 
 
 class SystemClock:
@@ -36,8 +43,19 @@ def build_container(
     resolved_database = database or Database(resolved.database_url)
     telemetry = TelemetryGateway(resolved)
     metrics_query, log_query, trace_query = build_query_adapters(resolved, telemetry)
-    reliability = ReliabilityService(
-        SqlReliabilityStore(resolved_database), SystemClock(), resolved.slo
+    clock = SystemClock()
+    reliability_store = SqlReliabilityStore(resolved_database)
+    reliability = ReliabilityService(reliability_store, clock, resolved.slo)
+    monitoring = Monitor(
+        SqlMonitoringStore(resolved_database),
+        LokiObservationSource(telemetry),
+        LocalInbox(resolved_database, clock),
+        reliability,
+        clock,
+        resolved.slo_scheduled_services,
+        timedelta(minutes=resolved.slo_schedule_minutes),
+        timedelta(seconds=resolved.slo_lateness_seconds),
+        resolved.slo_live_ingestion,
     )
     return Container(
         settings=resolved,
@@ -49,4 +67,6 @@ def build_container(
         trace_query=trace_query,
         reliability=reliability,
         observe_reliability=ObserveReliability(reliability),
+        monitoring=monitoring,
+        incident_command=StartInvestigation(reliability_store, clock),
     )

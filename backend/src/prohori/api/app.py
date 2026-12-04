@@ -46,6 +46,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.telemetry = container.telemetry
     app.state.replay = container.replay
     app.state.reliability = container.reliability
+    app.state.monitoring = container.monitoring
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,

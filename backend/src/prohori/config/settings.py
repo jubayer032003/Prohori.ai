@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     replay_poll_seconds: float = 1.0
     slo_scheduled_services: list[str] = Field(default_factory=list, max_length=8)
     slo_schedule_minutes: int = Field(default=1, ge=1, le=60)
+    slo_live_ingestion: bool = False
+    slo_lateness_seconds: int = Field(default=15, ge=5, le=60)
     slo_target: float = 0.999
     error_budget_window_days: int = 30
     low_traffic_minimum_requests: int = 100

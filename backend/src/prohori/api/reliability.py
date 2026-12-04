@@ -56,6 +56,18 @@ async def policy(request: Request) -> dict:
     return asdict(request.app.state.reliability.policy)
 
 
+@router.get("/slo/monitoring")
+async def monitoring(request: Request) -> dict:
+    monitor = request.app.state.monitoring
+    return {
+        **await monitor.store.status(),
+        "ingestion_enabled": monitor.ingest,
+        "scheduled_services": monitor.services,
+        "interval_seconds": monitor.interval.total_seconds(),
+        "allowed_lateness_seconds": monitor.lateness.total_seconds(),
+    }
+
+
 @router.get("/slo/policies/{service}")
 async def service_policy(request: Request, service: Identifier) -> dict:
     try:

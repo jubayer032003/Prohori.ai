@@ -60,10 +60,8 @@ evidence, immutable objective recomputation, explicit long-window gaps and incid
 
 ## Coverage limits
 
-The local system evaluates persisted inputs on demand. There is no continuous producer for
-live canonical requests and coverage, no live scheduler acceptance test, and no complete
-full-history stack test. Expanded replay fixtures and replica-level incident validation remain
-open. Stored per-service defaults can be overridden per evaluation. The counter contract is
+This is the Phase 3 baseline record. The Phase 3.1 additions and runtime acceptance results
+are tracked in [the acceptance audit](phase-3.1-acceptance.md). The counter contract is
 independent of occurrence replay and currently cannot source
 raw production metrics or provide their counterfactuals. The histogram helper is unit-tested,
 while the console uses exact per-request durations.

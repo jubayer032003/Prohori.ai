@@ -24,10 +24,14 @@ from prohori.adapters.persistence.reliability_models import (
     ReliabilityPolicyRow,
 )
 from prohori.application.reliability import EvaluationInput, digest
-from prohori.domain.lifecycle.incident import IncidentStatus
+from prohori.domain.entities.models import Incident
+from prohori.domain.exceptions import InvalidTransition
+from prohori.domain.lifecycle.incident import IncidentStatus, transition
+from prohori.domain.ports.contracts import Clock
 from prohori.domain.slo.counters import RequestCounterSample
 from prohori.domain.slo.detection import Detection
 from prohori.domain.slo.evaluator import Attempt, Coverage
+from prohori.domain.value_objects import AutonomyLevel, Severity, ensure_aware
 
 MAX_ROWS = 100_000
 
@@ -54,7 +58,7 @@ def attempt(row: ObservationRow, evidence: EvidenceRow) -> Attempt:
         or (
             row.deduplication_key.rpartition(":")[0]
             if evidence.source == "fixture-replay"
-            else evidence.source
+            else f"{evidence.source}:{attrs.get('producer', 'default')}"
         ),
         service=row.service_id,
         route=attrs["route"] if isinstance(attrs.get("route"), str) else "",
@@ -154,7 +158,11 @@ class SqlReliabilityStore:
             rows = (await session.execute(statement)).all()
         if len(rows) > MAX_ROWS:
             raise ValueError("Counter observation limit exceeded")
-        if len({evidence.source for _, evidence in rows}) > 1:
+        sources = {
+            (evidence.source, row.payload["attributes"].get("producer", "default"))
+            for row, evidence in rows
+        }
+        if len(sources) > 1:
             raise ValueError("Multiple counter sources for this service and route")
         return [
             RequestCounterSample(
@@ -216,13 +224,17 @@ class SqlReliabilityStore:
                     item = replace(item, edge=False)
                 attempts.append(item)
             elif row.observation_type == "coverage":
-                seconds = row.payload.get("attributes", {}).get("complete_seconds")
+                attrs = row.payload.get("attributes", {})
+                if not replay and route is None and attrs.get("route") != "*":
+                    continue
+                seconds = attrs.get("complete_seconds")
                 if type(seconds) is int and 0 < seconds <= 30 * 86400:
                     coverage.append(
                         Coverage(
                             row.observed_at - timedelta(seconds=seconds),
                             row.observed_at,
                             evidence.id,
+                            attrs.get("pod"),
                         )
                     )
         return EvaluationInput(
@@ -292,17 +304,20 @@ class SqlReliabilityStore:
                 )
                 .order_by(IncidentRow.created_at.desc())
                 .limit(1)
+                .with_for_update(of=IncidentRow)
             )
         ).first()
         if current:
             row, projection = current
             if row.updated_at > at:
                 return row.id
+            previous_severity = row.severity
             row.aggregate_version += 1
             row.updated_at = at
             row.severity = detection.severity.value
             kind = "incident_impact_updated"
         else:
+            previous_severity = None
             row = IncidentRow(
                 id=f"incident-{uuid4().hex}",
                 summary=detection.condition,
@@ -330,12 +345,56 @@ class SqlReliabilityStore:
             "attribution": "pending",
             "evaluation_id": result["id"],
             "impact": result["impact"],
+            "evidence_ids": result["evidence_ids"][:100],
+            "evidence_count": len(result["evidence_ids"]),
+            "notify_operator": result["replay"] is None
+            and (
+                kind == "incident_detected"
+                or (row.severity == "SEV-1" and previous_severity != "SEV-1")
+            ),
         }
         projection.data = payload
         projection.projection_version = row.aggregate_version
         projection.updated_at = at
         self._event(session, row.id, row.aggregate_version, kind, at, payload, result["id"])
         return row.id
+
+    async def begin_attribution(self, incident_id: str, actor: str, clock: Clock) -> Incident:
+        async with self.database.session() as session, session.begin():
+            row = await session.get(IncidentRow, incident_id, with_for_update=True)
+            if row is None:
+                raise LookupError("Incident unavailable")
+            projection = await session.get(IncidentProjectionRow, incident_id)
+            if projection is None:
+                raise LookupError("Incident projection unavailable")
+            status = IncidentStatus(row.status)
+            if status == IncidentStatus.DETECTED:
+                status = transition(status, IncidentStatus.ATTRIBUTING)
+                at = max(ensure_aware(clock.now()), row.updated_at)
+                row.status, row.updated_at = status.value, at
+                row.aggregate_version += 1
+                projection.data = {**projection.data, "status": status.value}
+                projection.updated_at = at
+                projection.projection_version = row.aggregate_version
+                self._event(
+                    session,
+                    row.id,
+                    row.aggregate_version,
+                    "incident_attribution_started",
+                    at,
+                    {"incident_id": row.id, "actor": actor, "status": status.value},
+                    projection.data["evaluation_id"],
+                )
+            elif status != IncidentStatus.ATTRIBUTING:
+                raise InvalidTransition("Incident is no longer awaiting initial investigation")
+            return Incident(
+                id=row.id,
+                summary=row.summary,
+                severity=Severity(row.severity),
+                status=status,
+                autonomy_level=AutonomyLevel(row.autonomy_level),
+                version=row.aggregate_version,
+            )
 
     @staticmethod
     def _event(session, aggregate, version, kind, at, payload, correlation):

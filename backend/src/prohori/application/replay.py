@@ -74,12 +74,13 @@ class ReplayService:
                 return False
             row.status = "running"
             row.started_at = row.started_at or datetime.now(UTC)
+            started_at = row.started_at
             session_id = row.id
             scenario_id = row.scenario_id
             checkpoint = row.checkpoint
         fixture = self.loader.load(scenario_id)
         try:
-            await self._emit(session_id, fixture, checkpoint)
+            await self._emit(session_id, fixture, checkpoint, started_at)
         except Exception as exc:
             async with self.database.session() as session, session.begin():
                 failed = await session.get(ReplaySessionRow, session_id, with_for_update=True)
@@ -89,7 +90,9 @@ class ReplayService:
             return True
         return True
 
-    async def _emit(self, session_id: str, fixture: ScenarioFixture, checkpoint: int) -> None:
+    async def _emit(
+        self, session_id: str, fixture: ScenarioFixture, checkpoint: int, started_at: datetime
+    ) -> None:
         original_times = [
             datetime.fromisoformat(item["original_timestamp"].replace("Z", "+00:00"))
             for item in fixture.records
@@ -97,16 +100,17 @@ class ReplayService:
         base_original = min(original_times)
         # End the replay just behind wall clock so every rebased signal is immediately
         # queryable while retaining the source event spacing.
-        base_replay = (
-            datetime.now(UTC) - (max(original_times) - base_original) - timedelta(seconds=5)
-        )
+        base_replay = started_at - (max(original_times) - base_original) - timedelta(seconds=5)
         for index, record in enumerate(fixture.records):
             if index < checkpoint:
                 continue
             original = datetime.fromisoformat(record["original_timestamp"].replace("Z", "+00:00"))
             replayed = base_replay + (original - base_original)
             if record["kind"] in {"metric", "log", "trace"}:
-                await self._send_otlp(record, replayed)
+                await self._send_otlp(
+                    self._replay_signal(record, session_id, fixture.manifest["provenance"]),
+                    replayed,
+                )
             await self._persist_record(session_id, index, record, original, replayed, fixture)
         async with self.database.session() as session, session.begin():
             row = await session.get(ReplaySessionRow, session_id, with_for_update=True)
@@ -133,6 +137,8 @@ class ReplayService:
             "replay_timestamp": replayed.isoformat(),
             "ingestion_timestamp": datetime.now(UTC).isoformat(),
         }
+        if record.get("trace_id"):
+            payload["emitted_trace_id"] = self._scoped_signal_id(session_id, record["trace_id"], 32)
         async with self.database.session() as session, session.begin():
             await session.execute(
                 insert(ObservationRow)
@@ -176,6 +182,25 @@ class ReplayService:
             response.raise_for_status()
 
     @staticmethod
+    def _scoped_signal_id(session: str, original: str, width: int) -> str:
+        return hashlib.sha256(f"{session}:{original.lower()}".encode()).hexdigest()[:width]
+
+    def _replay_signal(self, record: dict[str, Any], session: str, provenance: str) -> dict:
+        emitted = {
+            **record,
+            "provenance": provenance,
+            "attributes": {
+                **record["attributes"],
+                "prohori.replay_session_id": session,
+            },
+        }
+        for key, width in (("trace_id", 32), ("span_id", 16), ("parent_span_id", 16)):
+            if original := record.get(key):
+                emitted[key] = self._scoped_signal_id(session, original, width)
+                emitted["attributes"][f"prohori.original_{key}"] = original
+        return emitted
+
+    @staticmethod
     def _attrs(values: dict[str, Any]) -> list[dict[str, Any]]:
         result = []
         for key, value in values.items():
@@ -201,7 +226,7 @@ class ReplayService:
             "attributes": self._attrs(
                 {
                     "service.name": record["service_id"],
-                    "prohori.provenance": "specification-derived",
+                    "prohori.provenance": record.get("provenance", "specification-derived"),
                 }
             )
         }
@@ -262,6 +287,8 @@ class ReplayService:
             "attributes": attrs,
             "status": {"code": 2, "message": "fixture error"},
         }
+        if record.get("parent_span_id"):
+            span["parentSpanId"] = self._bytes(record["parent_span_id"])
         return {
             "resourceSpans": [
                 {

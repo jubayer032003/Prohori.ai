@@ -66,7 +66,7 @@ class ReliabilityService:
         self.policy = policy
 
     @staticmethod
-    def _decode_options(options: dict) -> dict:
+    def decode_options(options: dict) -> dict:
         values = dict(options)
         if values.get("tiers") is not None:
             values["tiers"] = tuple(BurnRateTier(**tier) for tier in values["tiers"])
@@ -110,7 +110,7 @@ class ReliabilityService:
 
     async def set_policy(self, service: str, options: dict, dry_run: bool) -> dict:
         await self.store.policy_options(service)
-        values = self._decode_options(options)
+        values = self.decode_options(options)
         config = self.configured_policy(
             **{
                 name: values[name]
@@ -132,7 +132,7 @@ class ReliabilityService:
         }
 
     async def evaluate_configured(self, service: str, **arguments) -> dict:
-        options = self._decode_options(await self.store.policy_options(service))
+        options = self.decode_options(await self.store.policy_options(service))
         return await self.evaluate(service, **(options | arguments))
 
     async def counter_evaluation(
@@ -145,7 +145,7 @@ class ReliabilityService:
         if replay and end is None:
             end = await self.store.replay_end(service, replay)
         end = ensure_aware(end or self.clock.now().replace(second=0, microsecond=0))
-        configured = self._decode_options(await self.store.policy_options(service))
+        configured = self.decode_options(await self.store.policy_options(service))
         policy = self.configured_policy(
             **{
                 name: configured[name]
@@ -185,6 +185,7 @@ class ReliabilityService:
         slice_target: Decimal = Decimal("0.999"),
         merchant_minimum: int = 10,
         dry_run: bool = True,
+        scheduled: bool = False,
         tiers: tuple | None = None,
         budget_days: int | None = None,
         minimum: int | None = None,
@@ -274,5 +275,10 @@ class ReliabilityService:
                 "detection": asdict(decision) if decision else None,
             }
         )
-        result["id"] = f"slo-{digest(result)[:32]}"
+        if scheduled:
+            result["trigger_source"] = "scheduled"
+            identity = {"scheduled_service": service, "scheduled_at": end.isoformat()}
+        else:
+            identity = result
+        result["id"] = f"slo-{digest(identity)[:32]}"
         return result if dry_run else await self.store.save(result, decision)

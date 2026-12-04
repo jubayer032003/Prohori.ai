@@ -23,6 +23,11 @@ evaluate. The fixture has 20 eligible requests, of which 15 satisfy the default 
 Read [the evaluation contract](docs/slo-engine.md) and
 [verification record](docs/verification/phase-3-validation.md) for supported inputs and limitations.
 
+For unattended monitoring, set `PROHORI_SLO_LIVE_INGESTION=true` and
+`PROHORI_SLO_SCHEDULED_SERVICES=["gateway-edge"]`, then recreate the backend and worker.
+The Reliability page polls ingestion progress, scheduled evaluations, incidents and the
+local notification inbox. See [the Phase 3.1 acceptance audit](docs/verification/phase-3.1-acceptance.md).
+
 ## Docker setup
 
 Requirements: Docker with Compose v2.
@@ -118,6 +123,6 @@ Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations re
 ## Current limitations
 
 No official fixture pack was present. The bundled Scenario A data is explicitly
-specification-derived. SLO evaluation, broad scenario acceptance, attribution, AI behavior,
-remediation, verification and multi-instance load balancing remain later work. `/ready` fails when
+specification-derived. Broad scenario acceptance, attribution, AI behavior, remediation,
+verification and multi-instance load balancing remain open. `/ready` fails when
 PostgreSQL is unavailable; `/health` remains process liveness.

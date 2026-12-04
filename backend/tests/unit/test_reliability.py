@@ -169,6 +169,35 @@ def test_counter_path_evaluates_all_four_tiers_over_72_hours():
     assert result["no_data_alert"]
 
 
+def test_one_failed_replica_five_observed_healthy_and_unknown():
+    rows = [attempt(i, i == 0, pod=f"pod-{i}") for i in range(6)]
+    rows.append(attempt(6, pod="unverified"))
+    coverage = [
+        Coverage(SHORT, END, "edge"),
+        *(Coverage(SHORT, END, f"replica-{i}", pod=f"pod-{i}") for i in range(6)),
+    ]
+    result = evaluate(rows, coverage)
+    replicas = {item["id"]: item["state"] for item in result["impact"]["replicas"]}
+    assert replicas == {
+        "pod-0": "affected",
+        **{f"pod-{i}": "healthy" for i in range(1, 6)},
+        "unverified": "unknown",
+    }
+    assert detect(result, no_data_is_alert=True).severity.value == "SEV-2"
+    broad = evaluate(
+        [attempt(i, i < 50, pod="pod-0") for i in range(150)],
+        [Coverage(END - timedelta(hours=1), END, "edge")],
+    )
+    assert detect(broad, no_data_is_alert=True).severity.value == "SEV-1"
+
+
+def test_known_zero_is_distinct_from_missing_traffic():
+    assert evaluate([])["window"]["state"] == "zero_traffic"
+    absent = evaluate([], [])
+    assert absent["window"]["state"] == "no_data"
+    assert absent["window"]["burn"] is None
+
+
 def test_boundaries_and_dependency_direction():
     assert evaluate([attempt(1, at=END)])["window"]["eligible"] == 0
     assert (

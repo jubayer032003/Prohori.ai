@@ -1,4 +1,9 @@
 name: prohori-ai
+x-monitoring: &monitoring
+  PROHORI_SLO_LIVE_INGESTION: ${PROHORI_SLO_LIVE_INGESTION:-false}
+  PROHORI_SLO_SCHEDULED_SERVICES: ${PROHORI_SLO_SCHEDULED_SERVICES:-[]}
+  PROHORI_SLO_SCHEDULE_MINUTES: ${PROHORI_SLO_SCHEDULE_MINUTES:-1}
+  PROHORI_SLO_LATENESS_SECONDS: ${PROHORI_SLO_LATENESS_SECONDS:-15}
 services:
   postgres:
     image: postgres:17-alpine
@@ -20,6 +25,7 @@ services:
     build: ./backend
     env_file: .env
     environment:
+      <<: *monitoring
       PROHORI_DATABASE_URL: postgresql+asyncpg://prohori:prohori@postgres:5432/prohori
       PROHORI_OTLP_HTTP_ENDPOINT: http://otel-collector:4318
       PROHORI_PROMETHEUS_URL: http://prometheus:9090
@@ -45,6 +51,7 @@ services:
     command: ["python", "-m", "prohori.worker.main"]
     env_file: .env
     environment:
+      <<: *monitoring
       PROHORI_DATABASE_URL: postgresql+asyncpg://prohori:prohori@postgres:5432/prohori
       PROHORI_OTLP_HTTP_ENDPOINT: http://otel-collector:4318
       PROHORI_PROMETHEUS_URL: http://prometheus:9090

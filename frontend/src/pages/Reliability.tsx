@@ -42,6 +42,7 @@ export interface Evaluation {
   unknown_merchant_requests: number;
   impact: { internal_error_rate: NumberText; user_error_rate: NumberText; load_amplification: NumberText;
     attempts_per_failed_request: NumberText; retry_attempts: number; canary_error_rate: NumberText;
+    replicas?: Array<{ id: string; attempts: number; failed_attempts: number; state: string; coverage_seconds: number }>;
     canary_share: NumberText; shedding_rate: NumberText };
   detection: { condition: string; severity: string } | null;
   evidence_ids: string[];
@@ -66,12 +67,21 @@ const button = "rounded bg-emerald-500/15 px-4 py-2 text-sm text-emerald-300 dis
 const pct = (value: NumberText) => value === null ? "Unavailable" : `${(Number(value) * 100).toFixed(4)}%`;
 const burn = (value: NumberText) => value === null ? "Unavailable" : `${Number(value).toFixed(3)}×`;
 const label = (value: string) => value.replaceAll("_", " ");
+const bst = (time: string) => new Date(time).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) + " BST";
 
 export function Reliability() {
   const services = useQuery({ queryKey: ["services"], queryFn: api.services });
+  const scenarios = useQuery({ queryKey: ["scenarios"], queryFn: api.scenarios });
   const replays = useQuery({ queryKey: ["replays"], queryFn: api.replays, refetchInterval: 5000 });
-  const incidents = useQuery({ queryKey: ["incidents"], queryFn: api.incidents });
+  const incidents = useQuery({ queryKey: ["incidents"], queryFn: api.incidents, refetchInterval: 5000 });
+  const monitoring = useQuery({ queryKey: ["monitoring"], queryFn: api.monitoring, refetchInterval: 5000 });
   const [service, setService] = useState("gateway-edge");
+  const latestJob = monitoring.data?.jobs.find((job) => job.service_id === service && job.evaluation_id);
+  const latestAutomatic = useQuery({
+    queryKey: ["automatic-evaluation", latestJob?.evaluation_id],
+    queryFn: () => api.evaluation(latestJob!.evaluation_id!),
+    enabled: Boolean(latestJob?.evaluation_id),
+  });
   const [replay, setReplay] = useState("");
   const [route, setRoute] = useState("");
   const [minutes, setMinutes] = useState(5);
@@ -115,6 +125,24 @@ export function Reliability() {
       <h2 className="text-2xl font-semibold text-white">Reliability</h2>
       <p className="mt-1 text-sm text-slate-400">Evaluate stored requests and inspect the evidence behind alert decisions.</p>
     </div>
+    <Panel title="Live monitoring">
+      {monitoring.isError && <p role="alert">Monitoring status unavailable.</p>}
+      {monitoring.isPending && <p role="status">Loading monitoring status…</p>}
+      {monitoring.data && <div className="space-y-2 text-sm">
+        <p>{monitoring.data.ingestion_enabled ? "Acquisition enabled" : "Acquisition disabled"} · {monitoring.data.scheduled_services.join(", ") || "No services scheduled"}</p>
+        {monitoring.data.ingestion && <p>Watermark {bst(monitoring.data.ingestion.watermark)} · {monitoring.data.ingestion.error ?? "No scan error recorded"} · {monitoring.data.ingestion.rejected} rejected</p>}
+        {latestJob && <p>Last automatic evaluation for {service} · {bst(latestJob.scheduled_at)}
+          {monitoring.data.scheduled_services.includes(service) && <span> · Next nominal run {bst(new Date(
+            Date.parse(latestJob.scheduled_at) + 1000 * (monitoring.data.interval_seconds + monitoring.data.allowed_lateness_seconds),
+          ).toISOString())}</span>}
+        </p>}
+        {latestAutomatic.data && <p>Policy {latestAutomatic.data.policy_version.slice(0, 12)} ·
+          {" "}{latestAutomatic.data.window.coverage_seconds}s covered · {label(latestAutomatic.data.window.state)}</p>}
+        {monitoring.data.jobs.slice(0, 5).map((job) => <p key={job.service_id + job.scheduled_at}>
+          {job.service_id} · {bst(job.scheduled_at)} · {job.status} · {job.attempts} attempts {job.error && `· ${job.error}`}
+        </p>)}
+      </div>}
+    </Panel>
     <Panel title="Evaluation scope and policy">
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); run(true); }}>
         <label className="grid gap-1 text-xs">Service<select className={field} value={service} onChange={(e) => { setService(e.target.value); setPolicyDraft(undefined); policySave.reset(); }}>
@@ -123,7 +151,7 @@ export function Reliability() {
         <label className="grid gap-1 text-xs">Data source<select className={field} value={replay} onChange={(e) => setReplay(e.target.value)}>
           <option value="">Stored live requests</option>
           {replays.data?.filter((item) => item.status === "completed").map((item) =>
-            <option key={item.id} value={item.id}>{item.scenario_id} · {item.id.slice(-8)}</option>)}
+            <option key={item.id} value={item.id}>{item.scenario_id} · {item.id.slice(-8)} · {scenarios.data?.find((scenario) => scenario.id === item.scenario_id)?.provenance ?? "replay"}</option>)}
         </select></label>
         <label className="grid gap-1 text-xs">Route<input className={field} value={route} placeholder="All routes" maxLength={200} onChange={(e) => setRoute(e.target.value)} /></label>
         <label className="grid gap-1 text-xs">Window (minutes)<input className={field} type="number" required min="1" max="43200" value={minutes} onChange={(e) => setMinutes(e.target.valueAsNumber)} /></label>
@@ -222,6 +250,11 @@ export function Reliability() {
           <p className="mt-2 text-sm">{result.evidence_ids.length} evidence records</p>
           {result.evidence_ids.slice(0, 10).map((id) => <a className="mr-2 text-xs text-emerald-300" key={id} href={api.evidenceUrl(id)}>{id}</a>)}
         </Panel>
+        <Panel title="Replica impact">
+          {result.impact.replicas?.length ? result.impact.replicas.map((replica) =>
+            <p className="border-b border-slate-800 py-2 text-sm" key={replica.id}>{replica.id} · {replica.state} · {replica.failed_attempts}/{replica.attempts} failed attempts · {replica.coverage_seconds}s covered</p>) :
+            <p className="text-sm">Replica evidence unavailable.</p>}
+        </Panel>
       </div>
     </>}
     <Panel title="Incident inbox">
@@ -231,6 +264,13 @@ export function Reliability() {
       {incidents.data?.map((item) => <div className="border-b border-slate-800 py-2 text-sm" key={item.id}>
         <a className="text-emerald-300" href={api.incidentUrl(item.id)}>{item.severity} · {item.service} · {label(item.condition)}</a>
         <p className="text-xs text-slate-400">{new Date(item.detected_at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })} BST · attribution {item.attribution}</p>
+      </div>)}
+    </Panel>
+    <Panel title="Operator notifications">
+      {monitoring.data?.notifications.length === 0 && <p className="text-sm">No notification deliveries recorded.</p>}
+      {monitoring.data?.notifications.map((item) => <div key={item.id} className="border-b border-slate-800 py-2 text-sm">
+        <a className="text-emerald-300" href={api.incidentUrl(item.incident_id)}>{item.severity} · {label(item.condition)}</a>
+        <p>{item.status} · {item.attempts} attempts {item.delivered_at && `· ${bst(item.delivered_at)}`} {item.error && `· ${item.error}`}</p>
       </div>)}
     </Panel>
   </section>;

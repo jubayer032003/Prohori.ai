@@ -174,5 +174,8 @@ async def correlation(request_id: str, request: Request) -> dict[str, Any]:
         "trace_ids": sorted(
             {row.payload.get("trace_id") for row in rows if row.payload.get("trace_id")}
         ),
+        "emitted_trace_ids": sorted(
+            {row.payload["emitted_trace_id"] for row in rows if row.payload.get("emitted_trace_id")}
+        ),
         "gaps": gaps,
     }

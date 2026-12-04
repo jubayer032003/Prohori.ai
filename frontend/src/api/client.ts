@@ -20,6 +20,16 @@ async function post<T>(path: string, body: unknown, method = "POST"): Promise<T>
 }
 
 export const api = {
+  monitoring: () => request<{
+    ingestion_enabled: boolean;
+    scheduled_services: string[];
+    interval_seconds: number;
+    allowed_lateness_seconds: number;
+    ingestion: { watermark: string; last_success: string | null; error: string | null; rejected: number } | null;
+    jobs: Array<{ service_id: string; scheduled_at: string; status: string; attempts: number; evaluation_id: string | null; error: string | null }>;
+    notifications: Array<{ id: string; incident_id: string; severity: string; condition: string; status: string; attempts: number; delivered_at: string | null; error: string | null }>;
+  }>("/api/v1/slo/monitoring"),
+  evaluation: (id: string) => request<Evaluation>(`/api/v1/slo/evaluations/${encodeURIComponent(id)}`),
   reliabilityPolicy: (service: string) => request<{ overrides: Record<string, unknown>; defaults: unknown; revision: string }>(`/api/v1/slo/policies/${encodeURIComponent(service)}`),
   saveReliabilityPolicy: (service: string, body: unknown) => post<{ revision: string }>(`/api/v1/slo/policies/${encodeURIComponent(service)}`, body, "PUT"),
   evaluate: (body: unknown) => post<Evaluation>("/api/v1/slo/evaluate", body),

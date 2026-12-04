@@ -1,35 +1,23 @@
 import asyncio
 import logging
 import signal
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from datetime import UTC, datetime
 
-from prohori.bootstrap import Container, build_container
+from prohori.bootstrap import build_container
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("prohori.worker")
 
 
-async def schedule(container: Container, stop: asyncio.Event) -> None:
-    services = tuple(dict.fromkeys(container.settings.slo_scheduled_services))
-    interval = container.settings.slo_schedule_minutes * 60
+async def poll(name: str, operation: Callable[[], Awaitable[None]], stop: asyncio.Event) -> None:
     while not stop.is_set():
-        now = container.reliability.clock.now().timestamp()
-        boundary = datetime.fromtimestamp(now // interval * interval, UTC)
-        for service in services:
-            if stop.is_set():
-                return
-            try:
-                await container.reliability.evaluate_configured(
-                    service, end=boundary, dry_run=False
-                )
-            except Exception as exc:
-                logger.warning("Scheduled reliability evaluation failed: %s", type(exc).__name__)
-        wait = max(
-            0.1, boundary.timestamp() + interval - container.reliability.clock.now().timestamp()
-        )
+        try:
+            await operation()
+        except Exception as exc:
+            logger.warning("%s failed: %s", name, type(exc).__name__)
         with suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=wait)
+            await asyncio.wait_for(stop.wait(), timeout=2)
 
 
 async def run() -> None:
@@ -39,24 +27,28 @@ async def run() -> None:
     for name in (signal.SIGINT, signal.SIGTERM):
         with suppress(NotImplementedError):
             loop.add_signal_handler(name, stop.set)
-    scheduled = (
-        asyncio.create_task(schedule(container, stop))
-        if container.settings.slo_scheduled_services
-        else None
-    )
+    monitor = container.monitoring
+    tasks = [asyncio.create_task(poll("notification", monitor.notify, stop))]
+    if monitor.ingest:
+        tasks.append(asyncio.create_task(poll("ingestion", monitor.acquire, stop)))
+    if monitor.services:
+        tasks.append(asyncio.create_task(poll("evaluation", monitor.evaluate, stop)))
     try:
         logger.info("Worker initialized; telemetry replay dispatcher active")
         while not stop.is_set():
-            worked = await container.replay.work_once()
+            try:
+                worked = await container.replay.work_once()
+            except Exception as exc:
+                logger.warning("replay failed: %s", type(exc).__name__)
+                worked = False
             with suppress(TimeoutError):
                 await asyncio.wait_for(
                     stop.wait(), timeout=0.1 if worked else container.settings.replay_poll_seconds
                 )
     finally:
-        if scheduled is not None:
-            scheduled.cancel()
-            with suppress(asyncio.CancelledError):
-                await scheduled
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await container.database.close()
         logger.info("Worker stopped cleanly")
 

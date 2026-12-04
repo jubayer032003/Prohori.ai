@@ -44,6 +44,29 @@ class TelemetryGateway:
         result["collector"] = await self._collector_status()
         return result
 
+    async def observation_logs(
+        self, selector: str, start_ns: int, end_ns: int, limit: int
+    ) -> list[tuple[str, str]]:
+        data = await self._get(
+            f"{self.settings.loki_url}/loki/api/v1/query_range",
+            {
+                "query": selector,
+                "start": start_ns,
+                "end": end_ns,
+                "limit": limit,
+                "direction": "forward",
+            },
+        )
+        if data.get("status") != "success" or data["data"].get("resultType") != "streams":
+            raise ValueError("Loki observation query did not return streams")
+        return [
+            (entry[0], entry[1])
+            for stream in data["data"]["result"]
+            for entry in stream["values"]
+            if stream["stream"].get("prohori_provenance")
+            not in {"synthetic", "specification-derived", "official"}
+        ]
+
     async def _collector_status(self) -> dict[str, Any]:
         url = self.settings.otlp_http_endpoint.replace(":4318", ":13133")
         try:
@@ -55,6 +78,9 @@ class TelemetryGateway:
             }
         except httpx.HTTPError as exc:
             return {"status": "unavailable", "error": type(exc).__name__}
+
+    async def collector_ready(self) -> bool:
+        return (await self._collector_status())["status"] == "ready"
 
     async def metrics(self, service_id: str, start: datetime, end: datetime) -> dict[str, Any]:
         if self.settings.metrics_provider == "fixture":

@@ -1,13 +1,19 @@
 # Phase Status
 
-## Phase 3 — partial
+## Phase 3 — Core functionality verified; advanced acceptance deferred
 
 The reliability engine evaluates stored canonical requests and paired counters. It exposes coverage,
 counterfactuals, burn tiers, independent latency and merchant results, budget methods, and an
 incident inbox. Evaluation snapshots and event/outbox records are persisted with evidence links.
-The official organizer pack is still absent. Continuous live coverage ingestion, opt-in schedule
-verification, advanced blast-radius verification, and end-to-end long-history acceptance remain open.
+Phase 3.1 adds continuous acquisition, durable automatic evaluations and local notification
+delivery verified end to end. Stored 72-hour and 30-day development history also passed.
+The organizer pack is unavailable. External-store historical backfill and the full set of
+internal acceptance variants remain open.
 See [Phase 3 validation](verification/phase-3-validation.md).
+See [Phase 3.1 acceptance](verification/phase-3.1-acceptance.md) for runtime evidence.
+Phase 4 development is authorized using the verified core. Full Phase 3 acceptance remains open.
+Follow the [deferred acceptance register](deferred-acceptance.md) and the
+[Phase 4 handoff](phase-4-handoff.md).
 
 ## Phase 2 — implemented
 

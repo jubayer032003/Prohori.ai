@@ -48,6 +48,7 @@ class Coverage:
     start: datetime
     end: datetime
     evidence: str
+    pod: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,7 +181,7 @@ class Evaluator:
         eligible, _, ambiguous = self.population(start, end)
         raw = [a for a in self.attempts if start <= a.at < end]
         failed = sum(item.failed is True for item in eligible)
-        covered = coverage_seconds(self.coverage, start, end)
+        covered = coverage_seconds([item for item in self.coverage if item.pod is None], start, end)
         complete = covered == (end - start).total_seconds() and not ambiguous and not self.invalid
         state = (
             "not_applicable"
@@ -191,6 +192,8 @@ class Evaluator:
             if not raw and not covered
             else "incomplete_window"
             if not complete
+            else "zero_traffic"
+            if not raw
             else "insufficient_traffic"
             if len(eligible) < self.config.low_traffic.minimum_requests
             else "valid"
@@ -306,6 +309,40 @@ class Evaluator:
         failed_attempts = sum(a.failed is True for a in raw)
         originals = sum(a.number == 1 for a in raw)
         canary = [a for a in raw if a.canary and a.number == 1]
+        by_pod = defaultdict(list)
+        pod_coverage = defaultdict(list)
+        for item in raw:
+            if item.pod:
+                by_pod[item.pod].append(item)
+        for item in self.coverage:
+            if item.pod and item.start < end and item.end > start:
+                pod_coverage[item.pod].append(item)
+        replicas = []
+        for pod in sorted(by_pod.keys() | pod_coverage.keys()):
+            items = by_pod[pod]
+            failures = sum(item.failed is True for item in items)
+            covered = coverage_seconds(pod_coverage[pod], start, end)
+            verified_healthy = (
+                items
+                and all(item.failed is False for item in items)
+                and covered == (end - start).total_seconds()
+            )
+            replicas.append(
+                {
+                    "id": pod,
+                    "attempts": len(items),
+                    "failed_attempts": failures,
+                    "state": "affected"
+                    if failures
+                    else "healthy"
+                    if verified_healthy
+                    else "unknown",
+                    "coverage_seconds": covered,
+                    "evidence_ids": sorted(
+                        {a.evidence for a in items} | {item.evidence for item in pod_coverage[pod]}
+                    ),
+                }
+            )
         counterfactual = {}
         for rule in RULES:
             items, _, unknown = self.population(start, end, rule)
@@ -356,6 +393,7 @@ class Evaluator:
                 {"id": key, **self._segment(items)} for key, items in sorted(routes.items())
             ],
             "impact": {
+                "replicas": replicas,
                 "confirmed_routes": sorted({a.route for a in eligible if a.failed}),
                 "confirmed_merchants": sorted(
                     {a.merchant for a in eligible if a.failed and a.merchant}
