@@ -34,7 +34,7 @@ class LiveMetricsQuery:
             evidence.append(
                 MetricEvidence(
                     id=_id("prom", f"{result['query']}:{samples[-1]}"),
-                    name="prohori_request_total",
+                    name=str(series.get("metric", {}).get("__name__") or "prohori_request_total"),
                     labels={
                         str(key): str(value) for key, value in series.get("metric", {}).items()
                     },

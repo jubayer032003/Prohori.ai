@@ -221,6 +221,137 @@ def _milliseconds(value: Any) -> float | None:
     return float(match[1]) * (1000 if match[2] == "s" else 1) if match else None
 
 
+_APP_MECHANISMS = frozenset(
+    {
+        "application_exception",
+        "http_5xx_error",
+        "slow_endpoint",
+        "database_error",
+        "database_latency",
+        "downstream_timeout",
+        "dependency_failure",
+        "retry_amplification",
+    }
+)
+
+
+def _classify_application_signals(
+    signals: tuple[Signal, ...], links: tuple[Link, ...]
+) -> list[Mechanism]:
+    """Classify ordinary non-Istio application telemetry into bounded mechanisms."""
+    refs = {signal.id: signal for signal in signals}
+    neighbors: dict[str, set[str]] = {}
+    for link in links:
+        neighbors.setdefault(link.left, set()).add(link.right)
+        neighbors.setdefault(link.right, set()).add(link.left)
+
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+    for sig in sorted(signals, key=lambda item: item.id):
+        attrs = sig.attributes
+        if attrs.get("reporter") in {"source", "destination"}:
+            continue
+        if not (
+            sig.service.startswith("app-")
+            or any(
+                k in attrs
+                for k in (
+                    "exception.type",
+                    "exception_type",
+                    "db.system.name",
+                    "db_system_name",
+                    "dependency.name",
+                    "dependency_name",
+                    "otel_status",
+                )
+            )
+        ):
+            continue
+
+        mech: str | None = None
+        target = str(
+            attrs.get("dependency.name")
+            or attrs.get("dependency_name")
+            or attrs.get("server.address")
+            or attrs.get("server_address")
+            or sig.service
+        )
+        exc_type = str(attrs.get("exception.type") or attrs.get("exception_type") or "")
+        err_type = str(attrs.get("error.type") or attrs.get("error_type") or "")
+        db_sys = str(attrs.get("db.system.name") or attrs.get("db_system_name") or "")
+        dep_name = str(attrs.get("dependency.name") or attrs.get("dependency_name") or "")
+        msg = str(attrs.get("message") or attrs.get("exception.message") or "").lower()
+        status_code = attrs.get("status_code")
+        duration_ms = attrs.get("duration_ms")
+        severity = str(attrs.get("severity_text") or "").upper()
+        otel_err = attrs.get("otel_status") == "ERROR" or sig.attributes.get("status_code") == 500
+        retry_count = attrs.get("retry_count")
+
+        if isinstance(retry_count, (int, float)) and retry_count >= 2:
+            mech = "retry_amplification"
+        elif (
+            status_code == 504
+            or "timeout" in err_type.lower()
+            or "timed out" in msg
+            or "timeout" in exc_type.lower()
+        ):
+            mech = "downstream_timeout"
+        elif db_sys and (otel_err or exc_type or severity in {"ERROR", "FATAL"}):
+            mech = "database_error"
+        elif db_sys and isinstance(duration_ms, (int, float)) and duration_ms >= 250:
+            mech = "database_latency"
+        elif (dep_name or attrs.get("server.address")) and (
+            otel_err
+            or exc_type
+            or severity in {"ERROR", "FATAL"}
+            or (isinstance(status_code, int) and status_code >= 500)
+        ):
+            mech = "dependency_failure"
+        elif exc_type or (sig.kind == "log" and severity in {"ERROR", "FATAL"}):
+            mech = "application_exception"
+        elif isinstance(status_code, int) and 500 <= status_code <= 599:
+            mech = "http_5xx_error"
+        elif isinstance(duration_ms, (int, float)) and duration_ms >= 500:
+            mech = "slow_endpoint"
+
+        if mech is None:
+            continue
+
+        bucket = grouped.setdefault(
+            (mech, target),
+            {"evidence": set(), "at": sig.at, "kinds": set()},
+        )
+        bucket["evidence"].add(sig.id)
+        bucket["kinds"].add(sig.kind)
+        if sig.at and (bucket["at"] is None or sig.at < bucket["at"]):
+            bucket["at"] = sig.at
+        for nid in neighbors.get(sig.id, ()):
+            neighbor = refs.get(nid)
+            if neighbor is not None:
+                bucket["evidence"].add(neighbor.id)
+                bucket["kinds"].add(neighbor.kind)
+
+    results: list[Mechanism] = []
+    for (mech, target), info in sorted(grouped.items()):
+        missing: list[str] = []
+        if "metric" not in info["kinds"]:
+            missing.append("Linked error/latency metric observation")
+        if "log" not in info["kinds"] and "trace" not in info["kinds"]:
+            missing.append("Linked error log or trace span")
+        missing.append("Source-code or deployment change history for exact change attribution")
+        results.append(
+            Mechanism(
+                name=mech,
+                evidence=tuple(sorted(info["evidence"])),
+                contradictions=(),
+                target=target,
+                at=info["at"],
+                missing=tuple(missing),
+                object=None,
+            )
+        )
+    return results
+
+
 def classify(signals: tuple[Signal, ...], links: tuple[Link, ...]) -> tuple[Mechanism, ...]:
     refs = {signal.id: signal for signal in signals}
     neighbors: dict[str, set[str]] = {}
@@ -330,6 +461,7 @@ def classify(signals: tuple[Signal, ...], links: tuple[Link, ...]) -> tuple[Mech
                 obj,
             )
         )
+    observations.extend(_classify_application_signals(signals, links))
     return tuple(observations)
 
 
@@ -467,6 +599,44 @@ def rank(
                 missing,
                 ("Both reporter perspectives and upstream behavior evaluated",),
                 5 if not missing else 1,
+                not missing,
+            )
+        )
+    for mechanism in sorted(
+        {
+            (item.name, item.target)
+            for item in observations
+            if item.target and item.name in _APP_MECHANISMS
+        }
+    ):
+        name, target = mechanism
+        observed = [item for item in observations if (item.name, item.target) == mechanism]
+        missing = tuple(sorted({gap for item in observed for gap in item.missing}))
+        refs = tuple(sorted({ref for item in observed for ref in item.evidence}))
+        signal_only_missing = [
+            gap for gap in missing if "Source-code or deployment change history" not in gap
+        ]
+        reasons = (
+            "Supported application failure mechanism observed in telemetry",
+            *(
+                ("Exact source-code attribution unavailable without change history",)
+                if len(refs) >= 2
+                else ()
+            ),
+        )
+        score = len(refs) if not signal_only_missing else max(1, len(refs) - 1)
+        candidates.append(
+            Candidate(
+                sha256(f"app:{name}:{target}".encode()).hexdigest()[:32],
+                None,
+                target,
+                name,
+                (),
+                refs,
+                (),
+                missing,
+                reasons,
+                score,
                 not missing,
             )
         )

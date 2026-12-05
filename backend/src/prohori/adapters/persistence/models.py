@@ -30,7 +30,9 @@ class ServiceRow(Base):
     edge_path: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     critical_path: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"), index=True)
+    application_id: Mapped[str | None] = mapped_column(
+        ForeignKey("connected_applications.id"), index=True
+    )
     environment: Mapped[str | None] = mapped_column(String(40))
     logical_name: Mapped[str | None] = mapped_column(String(120))
 
@@ -92,7 +94,9 @@ class IncidentRow(Base):
     error_budget_consumed: Mapped[float | None] = mapped_column(Numeric(12, 8))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"), index=True)
+    application_id: Mapped[str | None] = mapped_column(
+        ForeignKey("connected_applications.id"), index=True
+    )
     environment: Mapped[str | None] = mapped_column(String(40))
 
 
@@ -213,7 +217,6 @@ class OperationalKnowledgeRow(Base):
     provenance: Mapped[str] = mapped_column(String(80), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_validated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"), index=True)
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     __table_args__ = (
         UniqueConstraint("source_correction_id", "version", name="uq_know_corr_version"),

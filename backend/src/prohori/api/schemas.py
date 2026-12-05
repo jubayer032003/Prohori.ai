@@ -24,6 +24,9 @@ class ServiceResponse(BaseModel):
     owning_team: str
     edge_path: bool
     critical_path: bool
+    application_id: str | None = None
+    logical_name: str | None = None
+    environment: str | None = None
 
 
 class SLOResponse(BaseModel):

@@ -97,7 +97,11 @@ class TelemetryGateway:
     async def metrics(self, service_id: str, start: datetime, end: datetime) -> dict[str, Any]:
         if self.settings.metrics_provider == "fixture":
             return self._fixture("metric", service_id)
-        query = f'prohori_request_total{{service_name="{service_id}"}}'
+        query = (
+            f'{{service_name="{service_id}"}}'
+            if service_id.startswith("app-")
+            else f'prohori_request_total{{service_name="{service_id}"}}'
+        )
         data = await self._get(
             f"{self.settings.prometheus_url}/api/v1/query_range",
             {"query": query, "start": start.timestamp(), "end": end.timestamp(), "step": "15s"},
@@ -121,12 +125,17 @@ class TelemetryGateway:
         return self._result("loki", query, data.get("data", {}).get("result", []))
 
     async def investigation_metrics(self, service_id: str, start: datetime, end: datetime) -> dict:
-        names = (
-            "prohori_request_total|upstream_rq_pending_overflow|upstream_cx_overflow|"
-            "outlier_ejections_active|upstream_rq_timeout|ratelimit_over_limit|"
-            "application_errors|db_pool_saturation"
-        )
-        query = f'{{__name__=~"{names}",service_name="{service_id}",prohori_replay_session_id=""}}'
+        if service_id.startswith("app-"):
+            query = f'{{service_name="{service_id}",prohori_replay_session_id=""}}'
+        else:
+            names = (
+                "prohori_request_total|upstream_rq_pending_overflow|upstream_cx_overflow|"
+                "outlier_ejections_active|upstream_rq_timeout|ratelimit_over_limit|"
+                "application_errors|db_pool_saturation"
+            )
+            query = (
+                f'{{__name__=~"{names}",service_name="{service_id}",prohori_replay_session_id=""}}'
+            )
         data = await self._get(
             f"{self.settings.prometheus_url}/api/v1/query_range",
             {
@@ -183,8 +192,36 @@ class TelemetryGateway:
                         attrs = _otlp_attributes(span.get("attributes", []))
                         if "prohori.replay_session_id" in attrs:
                             continue
+                        extra_attrs: dict[str, Any] = {}
+                        if str(resource.get("service.name") or "").startswith("app-"):
+                            if span.get("name"):
+                                extra_attrs["span_name"] = str(span["name"])[:200]
+                            try:
+                                start_ns = int(span.get("startTimeUnixNano", 0))
+                                end_ns = int(span.get("endTimeUnixNano", 0))
+                                if end_ns >= start_ns > 0:
+                                    extra_attrs["duration_ms"] = round(
+                                        (end_ns - start_ns) / 1_000_000, 3
+                                    )
+                            except (TypeError, ValueError):
+                                pass
+                            status_obj = span.get("status") or {}
+                            if status_obj.get("code") in (2, "STATUS_CODE_ERROR"):
+                                extra_attrs["otel_status"] = "ERROR"
+                            for event in span.get("events", []) or []:
+                                if event.get("name") == "exception":
+                                    ev_attrs = _otlp_attributes(event.get("attributes", []))
+                                    if ev_attrs.get("exception.type"):
+                                        extra_attrs["exception_type"] = str(
+                                            ev_attrs["exception.type"]
+                                        )[:160]
+                                    if ev_attrs.get("exception.message"):
+                                        extra_attrs["exception_message"] = str(
+                                            ev_attrs["exception.message"]
+                                        )[:200]
                         spans.append(
                             attrs
+                            | extra_attrs
                             | {
                                 "trace_id": trace_id,
                                 "span_id": _otel_identifier(span["spanId"]),

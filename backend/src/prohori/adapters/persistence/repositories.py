@@ -19,6 +19,9 @@ class SqlServiceRepository:
                 owning_team=row.owning_team,
                 edge_path=row.edge_path,
                 critical_path=row.critical_path,
+                application_id=row.application_id,
+                logical_name=row.logical_name,
+                environment=row.environment,
             )
             for row in rows
         )

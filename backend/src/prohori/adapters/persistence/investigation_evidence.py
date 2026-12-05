@@ -25,6 +25,13 @@ _FILTER = re.compile(r"[a-zA-Z0-9_.-]{1,100}\Z")
 _ATTRIBUTES = (
     "request_id",
     "route",
+    "http.route",
+    "http_route",
+    "http.request.method",
+    "http_request_method",
+    "http.method",
+    "url.path",
+    "url_path",
     "reporter",
     "response_flags",
     "upstream_service",
@@ -33,8 +40,23 @@ _ATTRIBUTES = (
     "object_namespace",
     "object_name",
     "dependency",
+    "dependency.name",
+    "dependency_name",
+    "db.system.name",
+    "db_system_name",
+    "server.address",
+    "server_address",
     "error_type",
+    "error.type",
+    "exception_type",
+    "exception.type",
+    "exception_message",
+    "exception.message",
+    "severity_text",
+    "outcome",
     "span_kind",
+    "span_name",
+    "otel_status",
     "trace_id",
     "span_id",
     "parent_span_id",
@@ -42,15 +64,33 @@ _ATTRIBUTES = (
     "exemplar_trace_id",
     "name",
     "message",
+    "service_name",
+    "prohori.logical_service_name",
+    "prohori.application.id",
 )
 
 
 def attributes(values: dict) -> dict:
     result = {key: values[key][:200] for key in _ATTRIBUTES if isinstance(values.get(key), str)}
+    if "trace_id" not in result and isinstance(values.get("traceId"), str):
+        result["trace_id"] = values["traceId"][:200]
+    if "span_id" not in result and isinstance(values.get("spanId"), str):
+        result["span_id"] = values["spanId"][:200]
     for key in ("status_code", "value", "duration_ms"):
         try:
-            variant = values.get(
-                key, values.get("http.response.status_code") if key == "status_code" else None
+            variant = (
+                values.get(
+                    key,
+                    values.get(
+                        "http.response.status_code",
+                        values.get(
+                            "http_response_status_code",
+                            values.get("http.status_code", values.get("http_status_code")),
+                        ),
+                    ),
+                )
+                if key == "status_code"
+                else values.get(key)
             )
             result[key] = int(variant) if key == "status_code" else float(variant)
         except (ValueError, TypeError, OverflowError):
@@ -267,6 +307,8 @@ class SqlInvestigationEvidence:
                         data.update(metadata[0])
                     if "prohori_replay_session_id" in data or "prohori.replay_session_id" in data:
                         continue
+                    if message and "message" not in data:
+                        data["message"] = message[:200]
                     values = attributes(data | labels)
                     timestamp = datetime.fromtimestamp(int(nanos) / 1e9, UTC)
                     locator = f"{result['query']} @ {nanos}"

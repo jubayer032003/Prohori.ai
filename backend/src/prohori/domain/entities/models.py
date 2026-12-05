@@ -19,6 +19,9 @@ class Service:
     owning_team: str
     edge_path: bool
     critical_path: bool
+    application_id: str | None = None
+    logical_name: str | None = None
+    environment: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

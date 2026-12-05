@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, FlaskConical, Play } from "lucide-react";
+import { ArrowRight, FlaskConical, Play, Plug } from "lucide-react";
 import {
   CartesianGrid,
   Line,
@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { api } from "../api/client";
+import { integrationsApi } from "../api/integrations";
 import { Button } from "../components/ui/Button";
 import { IdBadge } from "../components/ui/IdBadge";
 import { Panel } from "../components/ui/Panel";
@@ -79,6 +80,11 @@ export function Overview({
     queryKey: ["learning-summary"],
     queryFn: api.learningSummary,
     refetchInterval: 15000,
+  });
+  const integrations = useQuery({
+    queryKey: ["integrations"],
+    queryFn: ({ signal }) => integrationsApi.list(signal),
+    refetchInterval: 12000,
   });
 
   const activeIncidents = useMemo(
@@ -152,6 +158,14 @@ export function Overview({
         subtitle="Real-time reliability, evidence correlation, safety governance, and automated recovery verification across the Kolapata Pay service mesh."
         actions={
           <>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Plug className="size-3.5" />}
+              onClick={() => onNavigate("integrations")}
+            >
+              Connect Application
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -395,6 +409,51 @@ export function Overview({
           )}
         </Panel>
       </div>
+
+      {(integrations.data?.items.length ?? 0) > 0 && (
+        <Panel
+          dense
+          title={`Connected External Applications (${integrations.data!.items.length})`}
+          subtitle="Live OpenTelemetry services ingested through /v1/{metrics,logs,traces} (isolated from Scenario Lab)."
+          aside={
+            <Button size="sm" variant="ghost" onClick={() => onNavigate("integrations")}>
+              Manage Integrations
+            </Button>
+          }
+        >
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {integrations.data!.items.map((app) => (
+              <button
+                key={app.id}
+                type="button"
+                onClick={() => onNavigate("integrations")}
+                className="flex items-center justify-between gap-3 rounded-md border border-border-subtle bg-surface-elevated p-2.5 text-left hover:border-border-strong"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold text-ink-primary">
+                    {app.name} ({app.service_name})
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-ink-muted">
+                    {app.canonical_service_id ?? "Waiting for telemetry"} · {app.environment}
+                  </div>
+                </div>
+                <StatusPill
+                  status={app.status.replaceAll("_", " ")}
+                  tone={
+                    app.status === "connected"
+                      ? "success"
+                      : app.status === "disabled"
+                        ? "danger"
+                        : app.status === "waiting_for_telemetry"
+                          ? "neutral"
+                          : "warning"
+                  }
+                />
+              </button>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       {/* Bottom: Service Health Grid + Recent Scenario Runs + Audit Activity */}
       <div className="grid gap-5 lg:grid-cols-12">

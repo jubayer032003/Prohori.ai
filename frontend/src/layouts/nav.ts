@@ -1,6 +1,5 @@
 import {
   Activity,
-  Boxes,
   AlertTriangle,
   Bot,
   CheckSquare,
@@ -13,6 +12,7 @@ import {
   History,
   LayoutDashboard,
   Network,
+  Plug,
   Server,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -21,7 +21,7 @@ import {
 
 export type NavKey =
   | "overview"
-  | "applications"
+  | "integrations"
   | "scenario-lab"
   | "incidents"
   | "topology"
@@ -48,7 +48,7 @@ export interface NavDefinition {
 
 export const NAV_DEFINITIONS: NavDefinition[] = [
   { key: "overview", label: "Overview", group: "WORKSPACE", icon: LayoutDashboard },
-  { key: "applications", label: "Customer Applications", group: "WORKSPACE", icon: Boxes },
+  { key: "integrations", label: "Integrations", group: "WORKSPACE", icon: Plug },
   { key: "scenario-lab", label: "Scenario Lab", group: "WORKSPACE", icon: FlaskConical },
   { key: "incidents", label: "Incidents", group: "WORKSPACE", icon: AlertTriangle },
   { key: "topology", label: "Service Topology", group: "WORKSPACE", icon: Network },

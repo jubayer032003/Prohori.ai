@@ -26,7 +26,7 @@ processors:
     attributes:
       - key: deployment.environment.name
         value: development
-        action: upsert
+        action: insert
   transform/semconv:
     error_mode: ignore
     trace_statements:

@@ -19,7 +19,13 @@ const serviceName = process.env.OTEL_SERVICE_NAME || 'demoshop-api';
 const deploymentEnvironment = process.env.DEPLOYMENT_ENVIRONMENT || 'development';
 const apiKey = process.env.PROHORI_API_KEY || '';
 const sdkDisabled = String(process.env.OTEL_SDK_DISABLED || '').toLowerCase() === 'true';
-const baseEndpoint = (process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:8000').replace(/\/$/, '');
+const baseEndpoint = (
+  process.env.PROHORI_OTLP_ENDPOINT ||
+  process.env.OTEL_EXPORTER_OTLP_ENDPOINT ||
+  'http://localhost:8000'
+)
+  .replace(/\/+$/, '')
+  .replace(/\/v1\/(?:metrics|logs|traces)$/i, '');
 const exportInterval = Math.max(1000, Number.parseInt(process.env.OTEL_METRIC_EXPORT_INTERVAL || '5000', 10));
 
 let sdk = null;

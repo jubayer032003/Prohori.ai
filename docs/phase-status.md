@@ -1,21 +1,13 @@
 # Phase Status
 
-## Phase 12 — partial (real application integration checkpoint)
+## External Application Integration (minimal backward-compatible extension) — implemented
 
-Implemented on 2026-12-05 (UTC+6): additive customer identity/project schema (`20261205_0013`),
-Argon2 session authentication with CSRF protection, project-scoped ingestion keys, authenticated
-bounded OTLP/HTTP protobuf/JSON ingestion, trusted `prohori.*` scope replacement, durable canonical
-evidence plus private Collector forwarding, service discovery, customer reliability views,
-deduplicated short-window operational incident evaluation, recovery assessment, customer console,
-and an independent Node.js DemoShop that emitted authenticated protobuf metrics/logs/traces in a
-protocol-level test.
+Verified on 2026-12-05 (UTC+6). Replaced the experimental Phase 12 multi-tenant SaaS checkpoint with a minimal, backward-compatible external application integration layer layered cleanly onto the existing PROHORI.AI hexagonal monolith and single-operator console (Alembic migration `20261205_0014`, database schema `20261205_0014`):
 
-Status remains **partial**: Docker is unavailable on this host, so PostgreSQL migration execution,
-HA deployment, Collector/Prometheus/Loki/Tempo retrieval, two-customer database isolation, browser
-acceptance, automatic incident live execution, recovery hold, and customer-incident Groq/agent
-evidence scoping were not executed. The investigation endpoint checks membership and incident scope,
-but the legacy agent requires a reliability evaluation shape that has not been adapted or accepted
-for customer incidents. See [Phase 12 Integration Validation](verification/phase-12-integration-validation.md).
+- **Simple Operator Workflow (`#integrations` & `#overview`)**: Click **Connect Application**, enter an application name, service name, environment, and runtime (`nodejs`, `python`, `generic-otlp`), generate a unique one-time `ph_live_...` API key (SHA-256 hashed at rest), and obtain the local OTLP/HTTP ingestion endpoint (`http://localhost:8000/v1/{metrics,logs,traces}`) plus copyable SDK config.
+- **Authenticated OTLP Gateway & Isolation (`application/otlp_gateway.py`, `api/integrations.py`)**: Accepts OTLP/HTTP protobuf/JSON/gzip payloads (`<= 1 MiB` compressed, `<= 4 MiB` decompressed), strips forged `prohori.*` claims, stamps trusted application/service identity (`canonical_app_service_id`), forwards to the OpenTelemetry Collector into Prometheus, Loki, and Tempo before returning HTTP 200 (HTTP 503 on Collector outage), and extracts bounded HTTP request & contiguous coverage observations without deriving availability from sampled traces.
+- **Auto-Discovery, Monitoring, AI & Recovery**: Connected apps auto-register in `services`, share `Monitor` (`dynamic_services`) and `ReliabilityService` evaluations (preserving official 4-tier burn policies plus explicit opt-in `short_window_error_rate_threshold`), open incidents automatically linked to `application_id` and `evaluation_id`, run existing `AgentRuntime` AI investigations (`openai/gpt-oss-120b` + deterministic `rules` fallback), and verify observed telemetry recovery cleanly without premature closure or source-code cause fabrication.
+- **Live End-to-End Verification (`examples/demoshop`)**: Verified against the restored 11-container HA stack and the independent Node.js Express DemoShop (`http://localhost:3001` in `examples/demoshop`; `F:\DemoShop` does not exist on this host), including all three signals in Prometheus/Loki/Tempo, automatic incident creation, live Groq AI tool-calling investigation (with honest abstention when git change history is absent), controlled fault clearance + consecutive healthy `sli=1.0` windows, security/isolation gates, full Playwright browser audit, and `9/9` flagship scenario acceptance.
 
 ## Phase 11 — verified (comprehensive internal specification acceptance; external boundaries preserved)
 

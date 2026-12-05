@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ExternalLink, ShieldAlert } from "lucide-react";
 import { api } from "../api/client";
+import { integrationsApi } from "../api/integrations";
 import { Button } from "../components/ui/Button";
 import { ConfigDiffViewer } from "../components/ui/ConfigDiffViewer";
 import { Drawer } from "../components/ui/Drawer";
@@ -266,6 +267,24 @@ export function IncidentWorkspace({
     },
   });
 
+  const verifyAppRecovery = useMutation({
+    mutationFn: (appId: string) => integrationsApi.verifyRecovery(appId, token),
+    onSuccess: (res) => {
+      toast.push({
+        title: res.symptoms_recovered ? "Observed recovery verified" : "Recovery check recorded",
+        tone: res.symptoms_recovered ? "success" : "info",
+      });
+      refreshAll();
+    },
+    onError: (err) => {
+      toast.push({
+        title: "Recovery verification failed",
+        detail: err instanceof Error ? err.message : "Backend refused request",
+        tone: "error",
+      });
+    },
+  });
+
   if (incident.isPending) {
     return <SkeletonBlock rows={6} />;
   }
@@ -302,10 +321,14 @@ export function IncidentWorkspace({
               <StatusPill status={inc.severity} />
               <StatusPill status={inc.status ?? "DETECTED"} />
               <IdBadge id={inc.id} keep={12} />
-              <ProvenanceBadge provenance="specification-derived" />
+              {inc.application_id ? (
+                <StatusPill status={`Connected App: ${inc.logical_service ?? inc.service}`} tone="info" />
+              ) : (
+                <ProvenanceBadge provenance="specification-derived" />
+              )}
             </div>
             <h1 className="text-lg font-semibold text-ink-primary">
-              {inc.service} · {formatHumanLabel(inc.condition)}
+              {inc.logical_service ?? inc.service} · {formatHumanLabel(inc.condition)}
             </h1>
             <p className="text-xs text-ink-secondary">
               Detected {formatBst(inc.detected_at)} · Route {inc.route ?? "all"} · Attribution{" "}
@@ -418,6 +441,22 @@ export function IncidentWorkspace({
                     <ShieldAlert className="size-4" /> Attribution Abstained ({inv.status})
                   </div>
                   <p className="text-ink-secondary">{inv.decision?.reason}</p>
+                  {inv.decision?.candidates?.[0] && (
+                    <div className="rounded border border-border-subtle bg-surface-elevated p-2.5 text-ink-primary">
+                      <div className="font-mono font-semibold">
+                        Leading Mechanism: {inv.decision.candidates[0].target ?? inc.service} ·{" "}
+                        {formatHumanLabel(inv.decision.candidates[0].mechanism)}
+                      </div>
+                      <p className="mt-1 text-ink-secondary">
+                        {inv.decision.candidates[0].reasons.join(" · ")}
+                      </p>
+                      <p className="mt-1 text-[11px] text-ink-muted">
+                        Recommended action: Inspect linked error logs/traces, resolve the{" "}
+                        {formatHumanLabel(inv.decision.candidates[0].mechanism)} condition in the
+                        application, and verify recovery on the Verification tab.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </Panel>
@@ -444,6 +483,17 @@ export function IncidentWorkspace({
                   )}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-2">
+                  {!matchingAgent && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={!token || startAgent.isPending}
+                      loading={startAgent.isPending}
+                      onClick={() => startAgent.mutate()}
+                    >
+                      Investigate with AI
+                    </Button>
+                  )}
                   {inv && ["proposed", "abstained"].includes(inv.status) && inv.decision?.proposal && (
                     <Button
                       size="sm"
@@ -795,7 +845,7 @@ export function IncidentWorkspace({
                 loading={startAgent.isPending}
                 onClick={() => startAgent.mutate()}
               >
-                Start Bounded Agent
+                Investigate with AI
               </Button>
             )
           }
@@ -951,8 +1001,71 @@ export function IncidentWorkspace({
 
       {/* TAB 7: Verification */}
       {tab === "verification" && (
-        <Panel title="Independent Recovery Verification" dense>
-          {!matchingSaga?.verification ? (
+        <Panel
+          title="Independent Recovery Verification"
+          dense
+          aside={
+            inc.application_id && (
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={!token || verifyAppRecovery.isPending}
+                loading={verifyAppRecovery.isPending}
+                onClick={() => verifyAppRecovery.mutate(inc.application_id!)}
+              >
+                Verify Observed Recovery
+              </Button>
+            )
+          }
+        >
+          {inc.application_id ? (
+            (() => {
+              const obs = (verifyAppRecovery.data ?? inc.observed_recovery) as
+                | Record<string, unknown>
+                | null
+                | undefined;
+              if (!obs) {
+                return (
+                  <EmptyState
+                    title="No observed recovery verification recorded yet"
+                    description="After fixing or clearing the external application fault and sending healthy traffic, click Verify Observed Recovery to measure live SLI and error rate."
+                  />
+                );
+              }
+              const recovered = Boolean(obs.symptoms_recovered);
+              return (
+                <div className="space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-elevated p-3">
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-ink-muted">
+                        Connected Application Recovery
+                      </div>
+                      <div className="mt-1 font-semibold text-ink-primary">
+                        {recovered
+                          ? "User-visible symptoms recovered in live observed window"
+                          : "Degraded or insufficient live recovery traffic observed"}
+                      </div>
+                    </div>
+                    <StatusPill
+                      status={recovered ? "symptoms_recovered" : "monitoring"}
+                      tone={recovered ? "success" : "warning"}
+                    />
+                  </div>
+                  <div className="grid gap-2 rounded border border-border-subtle bg-surface-elevated p-3 font-mono text-[11px] text-ink-secondary sm:grid-cols-4">
+                    <span>Window: {String(obs.window_state ?? "unknown")}</span>
+                    <span>
+                      Failed: {String(obs.failed_requests ?? 0)} /{" "}
+                      {String(obs.eligible_requests ?? 0)}
+                    </span>
+                    <span>SLI: {formatPct(typeof obs.sli === "number" ? obs.sli : null, 3)}</span>
+                    <span>
+                      p95: {obs.p95_ms !== null && obs.p95_ms !== undefined ? `${obs.p95_ms} ms` : "—"}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()
+          ) : !matchingSaga?.verification ? (
             <EmptyState
               title="Recovery verification not yet recorded"
               description="Complete remediation sync first to measure independent cause removal and symptom resolution."

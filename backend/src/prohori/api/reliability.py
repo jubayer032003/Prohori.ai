@@ -38,6 +38,7 @@ class PolicyOptions(BaseModel):
     exclusions: (
         tuple[Literal["active_canary_route", "local_rate_limit", "retry_deduplication"], ...] | None
     ) = Field(default=None, max_length=3)
+    short_window_error_rate_threshold: float | None = Field(default=None, gt=0, le=1)
 
 
 class PolicyUpdate(PolicyOptions):

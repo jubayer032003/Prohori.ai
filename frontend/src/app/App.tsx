@@ -6,8 +6,8 @@ import { AppShell } from "../layouts/AppShell";
 import type { NavKey } from "../layouts/nav";
 
 const Overview = lazy(() => import("../pages/Overview").then((m) => ({ default: m.Overview })));
-const CustomerApplications = lazy(() =>
-  import("../pages/CustomerApplications").then((m) => ({ default: m.CustomerApplications })),
+const Integrations = lazy(() =>
+  import("../pages/Integrations").then((m) => ({ default: m.Integrations })),
 );
 const ScenarioLab = lazy(() => import("../pages/ScenarioLab").then((m) => ({ default: m.ScenarioLab })));
 const ScenarioRunDetail = lazy(() =>
@@ -49,6 +49,7 @@ interface RouteState {
   runId: string | null;
   incidentId: string | null;
   traceId: string | null;
+  serviceId?: string | null;
 }
 
 function parseHash(hash: string): RouteState {
@@ -68,7 +69,8 @@ function parseHash(hash: string): RouteState {
   const map: Record<string, NavKey> = {
     "": "overview",
     overview: "overview",
-    applications: "applications",
+    integrations: "integrations",
+    applications: "integrations",
     "scenario-lab": "scenario-lab",
     incidents: "incidents",
     topology: "topology",
@@ -101,7 +103,12 @@ export function App() {
 
   function navigate(nav: NavKey) {
     window.location.hash = `#${nav}`;
-    setRoute({ nav, runId: null, incidentId: null, traceId: null });
+    setRoute({ nav, runId: null, incidentId: null, traceId: null, serviceId: null });
+  }
+
+  function openServiceIn(nav: "reliability" | "evidence", serviceId: string) {
+    window.location.hash = `#${nav}`;
+    setRoute({ nav, runId: null, incidentId: null, traceId: null, serviceId });
   }
 
   function openRun(runId: string) {
@@ -139,7 +146,13 @@ export function App() {
                 onOpenIncident={openIncident}
               />
             )}
-            {route.nav === "applications" && <CustomerApplications />}
+            {route.nav === "integrations" && (
+              <Integrations
+                onNavigate={navigate}
+                onOpenReliability={(svc) => openServiceIn("reliability", svc)}
+                onOpenEvidence={(svc) => openServiceIn("evidence", svc)}
+              />
+            )}
             {route.nav === "scenario-lab" &&
               (route.runId ? (
                 <ScenarioRunDetail
@@ -168,11 +181,17 @@ export function App() {
             )}
             {route.nav === "reliability" && (
               <Reliability
+                initialServiceId={route.serviceId ?? undefined}
                 onOpenIncident={openIncident}
                 onOpenEvidence={() => navigate("evidence")}
               />
             )}
-            {route.nav === "evidence" && <EvidenceExplorer onOpenTrace={openTrace} />}
+            {route.nav === "evidence" && (
+              <EvidenceExplorer
+                initialServiceId={route.serviceId ?? undefined}
+                onOpenTrace={openTrace}
+              />
+            )}
             {route.nav === "investigations" && (
               <Investigation onOpenIncident={openIncident} onOpenTrace={openTrace} />
             )}

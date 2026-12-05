@@ -124,6 +124,10 @@ export interface Incident {
   evidence_ids?: string[];
   impact?: Record<string, unknown>;
   updated_at?: string;
+  application_id?: string | null;
+  logical_service?: string | null;
+  environment?: string | null;
+  observed_recovery?: Record<string, unknown> | null;
 }
 
 export interface PlatformHealth {

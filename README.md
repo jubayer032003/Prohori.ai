@@ -18,22 +18,13 @@ PROHORI.AI investigates service incidents in the fictional Kolapata Pay mesh. Th
 - Evidence-grounded operational learning and calibration (`R14`, Alembic `20261205_0012`): versioned `operational_knowledge`, anti-poisoning correction validation, bounded cross-incident retrieval, `retrieve_operational_knowledge` read-only tool, recovery outcome reuse, deterministic `kolapata-eval-v1` attribution evaluation, and `Post-Incident Review` generation with **`No model retraining performed`**.
 - Groq Cloud (`openai/gpt-oss-120b`) OpenAI-compatible LLM integration with free-tier token optimization, progressive evidence disclosure, shared rate limiting, and deterministic rules fallback.
 - Architecture, unit, contract and opt-in PostgreSQL integration tests.
-- Phase 12 customer-integration checkpoint: session authentication, isolated workspaces/projects,
-  one-time ingestion keys, authenticated OTLP/HTTP metrics/logs/traces, trusted scope stamping,
-  automatic service discovery and short-window customer incident evaluation, a customer console,
-  and an independent OpenTelemetry-instrumented DemoShop. Live Docker/PostgreSQL/backend and
-  customer-agent acceptance remains explicitly pending on this checkpoint.
+- External application integration (`#integrations`, Alembic `20261205_0014`): connect external apps with a unique `ph_live_...` ingestion key, ingest OTLP/HTTP metrics/logs/traces through the authenticated `/v1/{metrics,logs,traces}` gateway into the OpenTelemetry Collector (Prometheus/Loki/Tempo), auto-discover services, detect SLO/short-window incidents, run existing AI investigations, and verify observed recovery (verified live with `examples/demoshop`).
 
 See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status, along with [Phase 10 Specification](docs/specifications/phase-10.md), [Learning Engine](docs/learning-engine.md), [Operational Knowledge](docs/operational-knowledge.md), [Attribution Evaluation](docs/attribution-evaluation.md), [Calibration](docs/calibration.md), [Phase 10 Validation](docs/verification/phase-10-validation.md), [Phase 9 Specification](docs/specifications/phase-09.md), [Design System](docs/design-system.md), [Frontend Architecture](docs/frontend-architecture.md), [Frontend API Contracts](docs/frontend-api-contracts.md), and [Operator Guide](docs/operator-guide.md).
 
-## Customer Application Quick Start (Phase 12 checkpoint)
+## External Application Integration Quick Start
 
-With Docker Compose available, run `scripts/start-customer-demo.ps1`, open
-<http://localhost:5173/#applications>, register, create a project, and copy the ingestion key once.
-Then configure `examples/demoshop` using [the customer integration guide](docs/customer-integration-guide.md).
-The public local OTLP endpoint is <http://localhost:8000>; Collector and telemetry backend ports
-remain private development infrastructure. See [Phase 12 validation](docs/verification/phase-12-integration-validation.md)
-for the verified and pending boundaries.
+With the stack running, open <http://localhost:5173/#integrations> (or click **Connect Application** on Overview), enter an application name and service name, copy the one-time `ph_live_...` API key and SDK configuration, and point your application (such as `examples/demoshop` on <http://localhost:3001>) at <http://localhost:8000>. Collector and telemetry backend ports (`4318`, `9090`, `3100`, `3200`) remain bound to `127.0.0.1` only.
 
 ## Demonstration Quick Start (Scenario Lab A–R)
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, ExternalLink, FileSearch } from "lucide-react";
 import { api } from "../api/client";
@@ -14,10 +14,19 @@ import { formatBst, formatBstShort } from "../lib/format";
 
 type SignalTab = "metrics" | "logs" | "traces" | "changes";
 
-export function EvidenceExplorer({ onOpenTrace }: { onOpenTrace: (traceId: string) => void }) {
+export function EvidenceExplorer({
+  initialServiceId,
+  onOpenTrace,
+}: {
+  initialServiceId?: string;
+  onOpenTrace: (traceId: string) => void;
+}) {
   const toast = useToast();
   const [tab, setTab] = useState<SignalTab>("metrics");
-  const [serviceId, setServiceId] = useState("gateway-edge");
+  const [serviceId, setServiceId] = useState(initialServiceId || "gateway-edge");
+  useEffect(() => {
+    if (initialServiceId) setServiceId(initialServiceId);
+  }, [initialServiceId]);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
   const [selectedIncidentId, setSelectedIncidentId] = useState("");
 
@@ -73,7 +82,7 @@ export function EvidenceExplorer({ onOpenTrace }: { onOpenTrace: (traceId: strin
             >
               {(services.data ?? []).map((svc) => (
                 <option key={svc.id} value={svc.id}>
-                  {svc.id}
+                  {svc.application_id ? `[App] ${svc.name} — ${svc.id}` : svc.id}
                 </option>
               ))}
             </select>

@@ -192,6 +192,7 @@ class ReliabilityService:
         budget_days: int | None = None,
         minimum: int | None = None,
         exclusions: tuple[str, ...] | None = None,
+        short_window_error_rate_threshold: float | None = None,
     ) -> dict:
         with trace_span(
             "pipeline.observe",
@@ -252,6 +253,11 @@ class ReliabilityService:
                     "merchant_minimum": merchant_minimum,
                     "slice_minutes": slice_minutes,
                     "slice_target": slice_target,
+                    **(
+                        {"short_window_error_rate_threshold": short_window_error_rate_threshold}
+                        if short_window_error_rate_threshold is not None
+                        else {}
+                    ),
                 }
             )
             version = digest(snapshot)
@@ -270,7 +276,11 @@ class ReliabilityService:
                 slice_minutes=slice_minutes,
                 slice_target=Fraction(slice_target),
             )
-            decision = detect(result, no_data_is_alert=policy.low_traffic.no_data_is_alert)
+            decision = detect(
+                result,
+                no_data_is_alert=policy.low_traffic.no_data_is_alert,
+                short_window_error_rate_threshold=short_window_error_rate_threshold,
+            )
             impact = result["impact"]
             incident_impact = bool(
                 result["window"]["failed"]

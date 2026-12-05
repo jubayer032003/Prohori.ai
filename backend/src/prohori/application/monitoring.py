@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -79,6 +80,7 @@ class Monitor:
         interval: timedelta,
         lateness: timedelta,
         ingest: bool,
+        dynamic_services: Callable[[], Awaitable[list[str]]] | None = None,
     ) -> None:
         self.store = store
         self.source = source
@@ -89,6 +91,7 @@ class Monitor:
         self.interval = interval
         self.lateness = lateness
         self.ingest = ingest
+        self.dynamic_services = dynamic_services
 
     async def acquire(self) -> None:
         now = self.clock.now()
@@ -119,7 +122,10 @@ class Monitor:
         boundary = datetime.fromtimestamp(
             (now - self.lateness).timestamp() // width * width, tz=now.tzinfo
         )
-        await self.store.enqueue(self.services, boundary, now, self.interval)
+        extra = await self.dynamic_services() if self.dynamic_services else []
+        services = tuple(dict.fromkeys([*self.services, *extra]))
+        if services:
+            await self.store.enqueue(services, boundary, now, self.interval)
         job = await self.store.claim(now)
         if job is None:
             return

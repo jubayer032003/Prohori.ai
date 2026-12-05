@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from prohori.adapters.persistence.database import Database
@@ -191,7 +191,15 @@ class SqlReliabilityStore:
                     ObservationRow.service_id == service,
                     ObservationRow.observation_type.in_(["request", "coverage"]),
                     ObservationRow.observed_at >= start,
-                    ObservationRow.observed_at <= end,
+                    or_(
+                        ObservationRow.observed_at <= end,
+                        and_(
+                            ObservationRow.observation_type == "coverage",
+                            ObservationRow.observed_at <= end + timedelta(seconds=60),
+                        ),
+                    )
+                    if catalog.application_id is not None
+                    else ObservationRow.observed_at <= end,
                 )
                 .order_by(ObservationRow.observed_at, ObservationRow.id, EvidenceRow.id)
                 .limit(MAX_ROWS + 1)
@@ -302,6 +310,7 @@ class SqlReliabilityStore:
             return result
 
     async def _record_incident(self, session, result, detection, at) -> str:
+        service_row = await session.get(ServiceRow, result["service"])
         scope = digest(
             {key: result[key] for key in ("service", "route", "replay")}
             | {
@@ -341,6 +350,8 @@ class SqlReliabilityStore:
                 aggregate_version=1,
                 created_at=at,
                 updated_at=at,
+                application_id=service_row.application_id if service_row else None,
+                environment=service_row.environment if service_row else None,
             )
             session.add(row)
             await session.flush()
@@ -354,6 +365,15 @@ class SqlReliabilityStore:
             "severity": row.severity,
             "detection_scope": scope,
             "service": result["service"],
+            **(
+                {
+                    "application_id": service_row.application_id,
+                    "logical_service": service_row.logical_name or result["service"],
+                    "environment": service_row.environment,
+                }
+                if service_row and service_row.application_id
+                else {}
+            ),
             "route": result["route"],
             "condition": detection.condition,
             "attribution": projection.data.get("attribution", "pending") if current else "pending",

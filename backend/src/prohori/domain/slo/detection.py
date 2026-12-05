@@ -9,7 +9,12 @@ class Detection:
     severity: Severity
 
 
-def detect(result: dict, *, no_data_is_alert: bool) -> Detection | None:
+def detect(
+    result: dict,
+    *,
+    no_data_is_alert: bool,
+    short_window_error_rate_threshold: float | None = None,
+) -> Detection | None:
     triggered = [tier["tier"] for tier in result["tiers"] if tier["triggered"]]
     if triggered:
         return Detection(
@@ -30,6 +35,15 @@ def detect(result: dict, *, no_data_is_alert: bool) -> Detection | None:
         return Detection("localized_pod_failure", Severity.SEV_2)
     if impact["canary_error_rate"] and impact["canary_error_rate"] > 1 - result["objective"]:
         return Detection("canary_degradation", Severity.SEV_2)
+    if (
+        short_window_error_rate_threshold is not None
+        and window["complete"]
+        and window["state"] == "valid"
+        and window["error_rate"] is not None
+        and float(window["error_rate"]) >= short_window_error_rate_threshold
+    ):
+        sev = Severity.SEV_2 if float(window["error_rate"]) >= 0.20 else Severity.SEV_3
+        return Detection("short_window_error_rate", sev)
     if no_data_is_alert and window["state"] in {"no_data", "backend_unavailable"}:
         return Detection("telemetry_no_data", Severity.SEV_3)
     return None

@@ -3,17 +3,16 @@
 Phase 3 core functionality is verified and available for Phase 4 development. Advanced acceptance
 remains tracked in [deferred acceptance](deferred-acceptance.md).
 
-## Phase 12 customer integration checkpoint
+## External Application Integration (minimal backward-compatible layer)
 
 | Capability | Status | Evidence / limitation |
 |---|---|---|
-| Customer auth, workspaces, projects, key lifecycle | implemented | Unit/API contracts; live PostgreSQL migration unverified |
-| Authenticated OTLP metrics/logs/traces and trusted scope | implemented | Protobuf/JSON/gzip normalization, bounded decompression, reserved-scope and secret-redaction tests; live Collector retrieval unverified |
-| Project isolation | partial | Membership/key queries are project-constrained and forged scope is replaced; two-customer database/backend isolation gate unexecuted |
-| Service discovery, SLI views, operational incidents | partial | Persistence and worker evaluation implemented with unit coverage; live scheduler/backend acceptance unexecuted |
-| Customer AI investigation | blocked | Membership/incident checks call the existing agent, but customer evaluation/evidence compatibility and Groq execution are not accepted |
-| Independent Node.js application | implemented | Four tests; authenticated non-empty protobuf requests observed for all three signals against a mock gateway |
-| Customer frontend | implemented | 17 tests, strict TypeScript, ESLint and production build passed; browser/live API workflow unexecuted |
+| Connected application registry & key lifecycle | implemented | Alembic `20261205_0014`, `SqlIntegrationStore`, SHA-256 `ph_live_...` one-time keys, revoke/regenerate/disable via `X-Operator-Token` + `Idempotency-Key` |
+| Authenticated OTLP/HTTP metrics/logs/traces & isolation | implemented | Protobuf/JSON/gzip bounded decompression, forged `prohori.*` stripping, distinct `canonical_app_service_id`, live HAProxy -> Collector -> Prometheus/Loki/Tempo retrieval verified |
+| Automatic discovery, SLO evaluation & incident detection | implemented | Connected apps appear in `services`, evaluated by `Monitor` + `ReliabilityService` (official 4-tier burn preserved + explicit `short_window_error_rate_threshold`), auto-incident verified on live DemoShop `HTTP 500` traffic |
+| AI investigation & observed recovery | implemented | Existing `AgentRuntime` executes scoped tool calls (`openai/gpt-oss-120b` + `rules` fallback) and abstains honestly without code/git change history; `verify-recovery` + scheduled windows observe post-fix `sli=1.0`, `error_rate=0.0` (source-code cause removal remains external) |
+| Independent Node.js DemoShop (`examples/demoshop`) | implemented | `4/4` `node --test` unit/protocol tests + live end-to-end execution on `http://localhost:3001` (`F:\DemoShop` does not exist on host) |
+| Minimal frontend integration (`#integrations` + shared console) | implemented | **Connect Application** flow, masked keys, SDK config, Overview CTA, Reliability/Evidence `[App]` labels, Incident AI/Verification controls verified in Vitest + Vite build + live browser walkthrough |
 
 | Req | Mandatory outcome | Planned module | Phase | Status |
 |---|---|---|---:|---|

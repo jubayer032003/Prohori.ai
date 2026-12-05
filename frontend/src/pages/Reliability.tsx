@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Bar,
@@ -41,9 +41,11 @@ const burn = (value: string | null) =>
   value === null ? "Unavailable" : `${Number(value).toFixed(3)}x`;
 
 export function Reliability({
+  initialServiceId,
   onOpenIncident,
   onOpenEvidence,
 }: {
+  initialServiceId?: string;
   onOpenIncident?: (incidentId: string) => void;
   onOpenEvidence?: () => void;
 }) {
@@ -58,7 +60,10 @@ export function Reliability({
     refetchInterval: 15000,
   });
 
-  const [service, setService] = useState("gateway-edge");
+  const [service, setService] = useState(initialServiceId || "gateway-edge");
+  useEffect(() => {
+    if (initialServiceId) setService(initialServiceId);
+  }, [initialServiceId]);
   const [replay, setReplay] = useState("");
   const [replayFilter, setReplayFilter] = useState("");
   const [route, setRoute] = useState("");
@@ -225,7 +230,7 @@ export function Reliability({
             >
               {(services.data ?? []).map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.id}
+                  {item.application_id ? `[App] ${item.name} — ${item.id}` : item.id}
                 </option>
               ))}
             </select>

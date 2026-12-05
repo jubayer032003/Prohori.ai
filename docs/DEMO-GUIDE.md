@@ -21,19 +21,23 @@ powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1
 What `start-demo.ps1` does:
 
 1. Generates a fresh ephemeral development operator token under ignored `tmp/demo/operator-token` (never printed or committed).
-2. Builds backend, worker, migrate, and frontend images and runs Alembic migrations (`20261205_0012`) plus idempotent service catalog seeding.
+2. Builds backend, worker, migrate, and frontend images and runs Alembic migrations (`20261205_0014`) plus idempotent service catalog seeding.
 3. Starts the 11-service HA stack (`postgres`, `backend`, `backend-b`, `worker`, `frontend`, `haproxy`, `otel-collector`, `prometheus`, `loki`, `tempo`, `blackbox`) with isolated simulator execution enabled for Scenario Lab runs (`PROHORI_DEMO_PROFILE=true`) and global autonomy initialized conservatively at `L0`.
 4. Verifies `/ready`, Scenario Lab fixture readiness (`18 / 18`), and primary/fallback provider status.
 
 Endpoints after startup:
 
 - **Web Console**: <http://localhost:5173>
+- **Integrations**: <http://localhost:5173/#integrations>
 - **Scenario Lab**: <http://localhost:5173/#scenario-lab>
 - **API Docs (via HAProxy)**: <http://localhost:8000/docs>
 
-### Real customer-application vertical slice
+### Connecting an external application (`examples/demoshop`)
 
-Use `scripts/start-customer-demo.ps1 -PlatformOnly` to start the HA platform with the simulator disabled. Register in the frontend, create a project and ingestion key, place the one-time secret in `PROHORI_DEMOSHOP_API_KEY`, then rerun with `-NoBuild`. The launcher starts the independent Express DemoShop at <http://localhost:3001>; its standard OTLP/HTTP protobuf exporters send metrics, logs, and traces through the authenticated API gateway. It never writes directly to PostgreSQL and never prints or persists the key. See `docs/customer-integration-guide.md` for the exact workflow and current local-only boundary.
+1. Start the safe default HA stack (`docker compose -f compose.yaml -f infrastructure/compose.ha.yaml up -d`) or demo stack.
+2. Open <http://localhost:5173/#integrations> (or click **Connect Application** from **Overview**), unlock with the local operator token in `tmp/demo/operator-token`, and register an application (e.g., `DemoShop`, service `demoshop-api`, environment `development`, type `nodejs`).
+3. Copy the one-time `ph_live_...` API key, OTLP endpoint (<http://localhost:8000>), and generated SDK snippet.
+4. Configure and start the independent Express DemoShop in `examples/demoshop` (`http://localhost:3001`) with `PROHORI_OTLP_ENDPOINT`, `PROHORI_API_KEY`, `OTEL_SERVICE_NAME`, and `DEPLOYMENT_ENVIRONMENT`. Standard OTLP/HTTP metrics, logs, and traces flow through `POST /v1/{metrics,logs,traces}` into Prometheus, Loki, and Tempo, automatically register the service, evaluate reliability/incidents, support **Investigate with AI**, and observe recovery once healthy traffic resumes.
 
 To unlock operator actions (launching runs, toggling Emergency Stop, changing autonomy, confirming attributions, approving/executing remediations, closing incidents) in the browser:
 

@@ -4,6 +4,9 @@ export interface Service {
   owning_team: string;
   edge_path: boolean;
   critical_path: boolean;
+  application_id?: string | null;
+  logical_name?: string | null;
+  environment?: string | null;
 }
 
 export interface SystemStatus {

@@ -4,10 +4,9 @@ import signal
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 
-from prohori.adapters.persistence.customer import SqlCustomerStore
+from prohori.adapters.persistence.integrations import SqlIntegrationStore
 from prohori.adapters.persistence.platform import PlatformStore
 from prohori.adapters.telemetry.operational import OperationalTelemetry
-from prohori.application.customer_monitoring import CustomerMonitor
 from prohori.application.tracing import trace_span
 from prohori.bootstrap import build_container
 
@@ -54,30 +53,20 @@ async def run() -> None:
         and container.settings.trace_acceptance,
     )
     monitor = container.monitoring
-    customer_store = SqlCustomerStore(
-        container.database,
-        max_projects_per_workspace=container.settings.customer_max_projects_per_workspace,
-        max_keys_per_project=container.settings.customer_max_keys_per_project,
-        max_services_per_project=container.settings.customer_max_services_per_project,
-        ingest_rpm_limit=container.settings.customer_ingest_rpm,
-        ingest_daily_request_limit=container.settings.customer_ingest_daily_requests,
-        ingest_daily_bytes_limit=container.settings.customer_ingest_daily_bytes,
-    )
-    customer_monitor = CustomerMonitor(customer_store, container.clock)
+    integration_store = SqlIntegrationStore(container.database)
+    monitor.dynamic_services = integration_store.active_connected_services
     operations = [
         ("notification", monitor.notify),
         ("investigation", container.investigations.work_once),
         ("reasoning-agent", container.agent.work_once),
         ("safety-expiry", container.safety.expire_due),
         ("scenario-lab", container.scenario_lab.work_once),
-        ("customer-evaluation", customer_monitor.evaluate),
+        ("evaluation", monitor.evaluate),
     ]
     if container.remediation:
         operations.append(("remediation", container.remediation.work_once))
     if monitor.ingest:
         operations.append(("ingestion", monitor.acquire))
-    if monitor.services:
-        operations.append(("evaluation", monitor.evaluate))
     async with telemetry.running():
         await dispatch(container, stop, operations)
 
