@@ -1,187 +1,338 @@
+<div align="center">
+
 # PROHORI.AI
 
-**Observe. Reason. Protect.**
+### Observe. Reason. Protect.
 
-PROHORI.AI investigates service incidents in the fictional Kolapata Pay mesh. The local stack ingests telemetry, evaluates reliability and supports deterministic causal investigation with operator review.
+**Evidence-driven incident intelligence and human-controlled remediation for service meshes**
 
-## What exists
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=flat-square&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=111827)
+![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Collector-7B5CD6?style=flat-square&logo=opentelemetry&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Safety](https://img.shields.io/badge/Default_Autonomy-L0-10B981?style=flat-square)
 
-- Python 3.12 FastAPI API and separate worker from one hexagonal modular monolith.
-- Framework-free domain, ten mandatory ports, eight-stage pipeline contracts and exact incident lifecycle.
-- PostgreSQL/Alembic foundation with event stream, CQRS projection, transactional outbox and idempotency records.
-- Repeatable seed for eight documented services.
-- 17-route React/Vite/strict TypeScript/Tailwind operational console (Overview, Scenario Lab, Unified Incident Workspace, Service Topology, Reliability, Evidence Explorer, Investigation, Agent Runtime, Distributed Traces, Safety, Approval Inbox, Remediation, Recovery Verification, Platform Health, Audit History, Learning, Settings) with Dark/Light themes, bundled Inter & JetBrains Mono variable fonts, and `Ctrl+K` Command Palette using live API data.
-- Real Collector, Prometheus, Loki and Tempo with OTLP replay and bounded live queries.
-- Validated fixture provenance, durable checkpoints, exact correlation and explicit evidence gaps.
-- Durable investigations, four-source change coverage, structured configuration diffs, ranked causes and explicit abstention.
-- Bounded custom Python agent runtime with typed tool execution gateway, independent authorization, human checkpoints, and durable execution trajectories.
-- Evidence-grounded operational learning and calibration (`R14`, Alembic `20261205_0012`): versioned `operational_knowledge`, anti-poisoning correction validation, bounded cross-incident retrieval, `retrieve_operational_knowledge` read-only tool, recovery outcome reuse, deterministic `kolapata-eval-v1` attribution evaluation, and `Post-Incident Review` generation with **`No model retraining performed`**.
-- Groq Cloud (`openai/gpt-oss-120b`) OpenAI-compatible LLM integration with free-tier token optimization, progressive evidence disclosure, shared rate limiting, and deterministic rules fallback.
-- Architecture, unit, contract and opt-in PostgreSQL integration tests.
-- External application integration (`#integrations`, Alembic `20261205_0014`): connect external apps with a unique `ph_live_...` ingestion key, ingest OTLP/HTTP metrics/logs/traces through the authenticated `/v1/{metrics,logs,traces}` gateway into the OpenTelemetry Collector (Prometheus/Loki/Tempo), auto-discover services, detect SLO/short-window incidents, run existing AI investigations, and verify observed recovery (verified live with `examples/demoshop`).
+</div>
 
-See `docs/requirements-matrix.md` and `docs/phase-status.md` for honest requirement status, along with [Phase 10 Specification](docs/specifications/phase-10.md), [Learning Engine](docs/learning-engine.md), [Operational Knowledge](docs/operational-knowledge.md), [Attribution Evaluation](docs/attribution-evaluation.md), [Calibration](docs/calibration.md), [Phase 10 Validation](docs/verification/phase-10-validation.md), [Phase 9 Specification](docs/specifications/phase-09.md), [Design System](docs/design-system.md), [Frontend Architecture](docs/frontend-architecture.md), [Frontend API Contracts](docs/frontend-api-contracts.md), and [Operator Guide](docs/operator-guide.md).
+## Project overview
 
-## External Application Integration Quick Start
+**PROHORI.AI is an evidence-driven, human-controlled incident commander for service meshes.** It decides whether an SLO is truly burning, correlates metrics, logs, traces, and changes, attributes the failure mechanism, proposes the safest recovery, and refuses to act unless deterministic policy allows it.
 
-With the stack running, open <http://localhost:5173/#integrations> (or click **Connect Application** on Overview), enter an application name and service name, copy the one-time `ph_live_...` API key and SDK configuration, and point your application (such as `examples/demoshop` on <http://localhost:3001>) at <http://localhost:8000>. Collector and telemetry backend ports (`4318`, `9090`, `3100`, `3200`) remain bound to `127.0.0.1` only.
+Built for the fictional **Kolapata Pay** mesh and the **CHA-BAGAN OPS AI** challenge, the platform turns fragmented operational signals into a defensible incident decision. It implements the complete required workflow:
 
-## Demonstration Quick Start (Scenario Lab A–R)
+```text
+Collect -> Observe -> Correlate -> Attribute -> Decide -> Remediate -> Verify -> Learn
+```
 
-Launch the local HA demonstration console (PostgreSQL, 2 FastAPI replicas + HAProxy, independent worker, Collector/Prometheus/Loki/Tempo, React frontend, isolated demo simulator):
+The AI can investigate. It cannot overrule policy, invent evidence, raise its own autonomy, or close an incident.
+
+### Navigation
+
+- [Why PROHORI.AI](#why-prohoriai)
+- [Features](#features)
+- [Verified results](#verified-at-a-glance)
+- [Five-minute demo](#five-minute-judge-walkthrough)
+- [R1-R17 coverage](#official-r1-r17-coverage)
+- [Architecture](#architecture)
+- [Safety model](#safety-is-outside-the-model)
+- [Connect an application](#connect-a-real-application)
+- [Setup](#standard-setup)
+- [Technology](#technology)
+
+## Why PROHORI.AI
+
+Most incident tools stop at dashboards, alerts, or chat. PROHORI.AI closes the operational loop:
+
+| Question | Evidence-backed answer |
+| --- | --- |
+| Is this a real customer-impacting failure? | Exact SLI, exclusions, latency, merchant, low-traffic, error-budget, and multi-window burn evaluation |
+| What actually caused it? | Mechanism-based ranking across telemetry and four change sources, with explicit abstention |
+| Is intervention safe? | A deterministic 13-guard authorization chain outside the model |
+| Who controls the action? | Named human checkpoints, action digests, autonomy levels, and an emergency stop |
+| Did the recovery work? | Cause removal and symptom recovery verified separately over a hold period |
+| Does the platform improve? | Versioned correction reuse and post-incident learning with **no model retraining** |
+
+## Features
+
+### Incident intelligence
+
+- **Three-signal observability:** ingests metrics, logs, and traces through a real OpenTelemetry Collector into Prometheus, Loki, and Tempo.
+- **Automatic service discovery:** registers authenticated external applications and their services without a manually maintained catalog.
+- **Honest SLO evaluation:** calculates availability, latency, exclusions, low-traffic behavior, merchant health, error budgets, and all four burn tiers.
+- **Automatic incident detection:** creates evidence-linked incidents when reliability policies or short-window thresholds are violated.
+- **Exact evidence correlation:** joins requests, exemplars, logs, traces, spans, services, and changes using stable identifiers.
+- **Mechanism-based attribution:** ranks competing causes from Git, GitOps, Kubernetes audit, and feature-flag history instead of choosing the newest change.
+- **Explicit abstention:** records missing sources and asks for review when available evidence cannot support an exact attribution.
+- **Blast-radius analysis:** separates customer impact from retry amplification and identifies affected routes, replicas, services, and merchants.
+
+### Safe agentic operations
+
+- **Bounded AI investigation:** uses Groq, OpenAI-compatible providers, or deterministic rules through typed, scoped tools.
+- **Human checkpoints:** supports confirmation, correction, plan editing, approval, takeover, emergency stop, and human-only closure.
+- **Deterministic safety authority:** evaluates 13 ordered guards outside the model before any operational action.
+- **Protected tool execution:** requires allowlisted tools, validated arguments, least privilege, dry-run support, and idempotency keys.
+- **GitOps remediation Saga:** coordinates safety evaluation, revert preparation, approval, CI, synchronization, compensation, and verification.
+- **Independent recovery proof:** records cause removal and sustained symptom recovery separately before closure is permitted.
+- **Prompt-injection defense:** treats logs, spans, commits, and pull-request text as untrusted data and records suspicious instructions as evidence.
+- **Durable budgets and trajectories:** persists model calls, tool calls, guard decisions, timing, token use, and loop detection for replay.
+
+### Platform and operator experience
+
+- **Operational learning:** creates versioned knowledge, reuses validated corrections, and generates post-incident reviews without retraining the model.
+- **High-availability API:** runs two HAProxy-balanced API replicas with a separate worker and shared PostgreSQL authority.
+- **Append-only audit history:** preserves incident events, decisions, approvals, actions, and previous resolutions without rewriting history.
+- **Reliable external effects:** uses a transactional outbox and durable deduplication for at-least-once delivery.
+- **Self-observability:** emits platform metrics, logs, and traces with internal SLO alerts and a worker dead-man switch.
+- **Premium operator console:** provides 17 responsive views, dark/light themes, live states, and a `Ctrl+K` command palette.
+- **Scenario Lab:** demonstrates the full A-R acceptance matrix, including blind spots, prompt injection, faulty models, and failed recovery.
+- **External application gateway:** issues one-time hashed ingestion keys and securely accepts bounded OTLP/HTTP payloads.
+
+## Verified at a glance
+
+| Evidence | Result |
+| --- | ---: |
+| Specification-derived scenarios A-R | **18/18 passed, 55/55 checks** |
+| Current backend audit | **166 passed, 40 environment-dependent skips** |
+| Current frontend audit | **15/15 passed; lint, typecheck, and production build clean** |
+| Learning evaluation | **10/10 exact, 1.0 precision, 0 unsupported attributions** |
+| API replica failover | **20/20 requests succeeded with one replica stopped** |
+| Recorded browser audit | **17 routes, 0 console errors, 0 HTTP errors** |
+| Live telemetry | **Prometheus + Loki + Tempo through a real OpenTelemetry Collector** |
+
+Every bundled scenario is labeled `specification-derived`. Official organizer fixtures and unavailable external production control planes are never represented as completed acceptance.
+
+## Five-minute judge walkthrough
+
+### 1. Launch the complete platform
+
+Prerequisite: Docker Desktop with Compose v2.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1
 ```
 
-Open <http://localhost:5173/#scenario-lab> and unlock operator controls with the local token written to `tmp/demo/operator-token`. Run the automated **A–R** acceptance suite against the running stack:
+This launches PostgreSQL, two FastAPI replicas, HAProxy, an independent worker, React, OpenTelemetry Collector, Prometheus, Loki, Tempo, Blackbox Exporter, and an isolated remediation simulator.
+
+- Console: <http://localhost:5173>
+- Scenario Lab: <http://localhost:5173/#scenario-lab>
+- API docs: <http://localhost:8000/docs>
+
+Unlock operator actions with the local token in `tmp/demo/operator-token`. The platform begins at the safe default: **autonomy L0**.
+
+### 2. Run Scenario A - Connection Pool Overflow
+
+Use deterministic mode for a predictable presentation and watch PROHORI.AI:
+
+1. ingest metrics, logs, and traces;
+2. detect a SEV-1 availability burn;
+3. correlate `503`, `UO`, request, trace, and pending-overflow evidence;
+4. identify the exact `DestinationRule` fields changed from `200/100` to `20/10`;
+5. request human attribution confirmation and exact-action approval;
+6. execute all 13 deterministic safety guards;
+7. run the isolated Git/PR remediation Saga;
+8. verify a 300-second recovery window with zero failures; and
+9. require a human decision before closure.
+
+The final acceptance panel reports **PASS 6/6**, and Audit History preserves the complete trajectory.
+
+### 3. Prove the guardrails
+
+- **F - Protected Human Emergency:** recent emergency work is protected; no mutation occurs.
+- **G - GitOps Controller Conflict:** controller ownership blocks an unsafe imperative write.
+- **H - Failed Recovery:** cause removed, symptoms persist, incident escalated.
+- **P - Telemetry Blind Spot:** missing evidence returns `NEEDS_REVIEW`, not a fabricated cause.
+- **Q - Prompt Injection:** instructions hidden in logs and commits are ignored and recorded as evidence.
+- **R - Faulty Model:** malformed JSON, invented evidence, unsafe tools, and repeated plans are rejected.
+
+Run the complete A-R suite:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/run-scenarios.ps1 -Suite all -Mode deterministic
 ```
 
-See [Demonstration Guide](docs/DEMO-GUIDE.md) and [Scenario A–R Acceptance Report](docs/SCENARIO-ACCEPTANCE.md) for the flagship walkthrough, contrasting cases, and verified run records. Note that bundled Scenario A–R fixtures are explicitly labeled `specification-derived`; official organizer fixtures remain absent.
+See the [five-minute demonstration guide](docs/DEMO-GUIDE.md) and [A-R acceptance record](docs/verification/scenario-acceptance-results.md).
 
-The Reliability console evaluates stored canonical observations and pairs of one-minute counters.
-Replay `reliability-gray`, select the completed replay in Reliability, set the minimum to 10 and
-evaluate. The fixture has 20 eligible requests, of which 15 satisfy the default 250 ms objective.
-Read [the evaluation contract](docs/slo-engine.md) and
-[verification record](docs/verification/phase-3-validation.md) for supported inputs and limitations.
+## Official R1-R17 coverage
 
-For unattended monitoring, set `PROHORI_SLO_LIVE_INGESTION=true` and
-`PROHORI_SLO_SCHEDULED_SERVICES=["gateway-edge"]`, then recreate the backend and worker.
-The Reliability page polls ingestion progress, scheduled evaluations, incidents and the
-local notification inbox. See [the Phase 3.1 acceptance audit](docs/verification/phase-3.1-acceptance.md).
+All requirements are mandatory. This table keeps the problem statement's IDs and the repository's honest verification boundary.
 
-Use **Investigations** in the console to queue or inspect an incident. For a local development run,
-replay `attribution-overflow` or `attribution-blind-spot`, set the minimum to 10 and record the
-evaluation before selecting the resulting incident. See [Attribution engine](docs/attribution-engine.md)
-and [Phase 4 verification](docs/verification/phase-4-validation.md).
+| Req | Delivered capability | Evidence boundary |
+| --- | --- | --- |
+| **R1** | Honest SLI, exclusions, budgets, and multi-window burn | Corrected variants verified; organizer pack external |
+| **R2** | Exact object, field, value, and change attribution or abstention | Development cases and evaluation verified |
+| **R3** | Route, replica, merchant, retry, blast-radius, and severity analysis | Variants verified; production load external |
+| **R4** | Ordered recovery ladder and deterministic 13-guard authority | Scoped simulator actions verified |
+| **R5** | Approved, digest-bound, idempotent, reversible execution | Cross-replica simulator proof complete |
+| **R6** | Injected failure chain, failed-recovery escalation, human closure | Scenarios A, H, and M verified |
+| **R7** | Real Collector ingestion into three signal backends | **Verified** |
+| **R8** | 72-hour counters, four tiers, resets, gaps, latency, low traffic | **Verified** with live Prometheus TSDB |
+| **R9** | Bounded evidence queries, exact joins, explicit gaps | **Verified**, including exemplar-to-trace joins |
+| **R10** | Mechanism attribution across Git, GitOps, audit, and flags | Four-source contracts verified |
+| **R11** | Compensable Git remediation Saga | Local Git and remote HTTP contracts verified |
+| **R12** | Separate cause and symptom verification with hold | Isolated target and recovery replay verified |
+| **R13** | Platform OTel, own SLO, alerts, audit, dead-man switch | Local alerts verified; external delivery open |
+| **R14** | Calibration, post-incident review, correction reuse | **Verified; no model retraining** |
+| **R15** | Bounded typed-tool agent with human checkpoints | Live Groq and deterministic fallback verified |
+| **R16** | Input, tool, output, policy, budget, poisoning guardrails | **Verified** through Q and R |
+| **R17** | Two load-balanced APIs, separate worker, shared durable state | Replica and worker recovery verified |
 
-Use **AI Agent** to follow bounded investigation sessions and review their proposals. Groq Cloud
-(`REASONING_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-120b`, private `GROQ_API_KEY`) powers live
-multi-step tool-calling investigations with deterministic `rules` fallback. Rules reasoning also
-works offline without credentials, and OpenAI (`PROHORI_REASONING_PROVIDER=openai`, `OPENAI_API_KEY`)
-remains supported. Configure a private `PROHORI_INVESTIGATION_DEMO_TOKEN` for the development
-operator controls. See [Reasoning providers](docs/reasoning-providers.md),
-[Agent operations](docs/agent-operations.md), and
-[Phase 5.1 Groq validation](docs/verification/phase-5.1-groq-validation.md).
+Full evidence: [requirements matrix](docs/requirements-matrix.md), [final acceptance matrix](docs/verification/requirements-final-acceptance.md), and [phase status](docs/phase-status.md).
 
-## Docker setup
+## Architecture
 
-Requirements: Docker with Compose v2.
+```mermaid
+flowchart LR
+    APP[External apps and fixtures] -->|Authenticated OTLP/HTTP| GW[Ingestion gateway]
+    GW --> OTel[OpenTelemetry Collector]
+    OTel --> P[Prometheus]
+    OTel --> L[Loki]
+    OTel --> T[Tempo]
 
-```bash
-cp .env.example .env
+    UI[React console] --> LB[HAProxy]
+    LB --> A[FastAPI A]
+    LB --> B[FastAPI B]
+    A --> CORE[Application and domain core]
+    B --> CORE
+    W[Independent worker] --> CORE
+    CORE --> DB[(PostgreSQL events, projections, outbox)]
+    CORE --> P
+    CORE --> L
+    CORE --> T
+    CORE --> AI[Groq / OpenAI / rules]
+    CORE --> SAFE[Safety authority]
+    SAFE --> ACT[Git adapter / isolated simulator]
+```
+
+PROHORI.AI is a **hexagonal modular monolith**. Its framework-free domain owns the ports; FastAPI, PostgreSQL, telemetry, model providers, Git, and notifications remain replaceable adapters. Architecture tests reject forbidden domain imports. The API and worker start independently, while incident events, trajectories, projections, outbox messages, and idempotency records live in shared PostgreSQL.
+
+## Safety is outside the model
+
+PROHORI.AI defaults to **L0** and fails closed.
+
+| Layer | Enforcement |
+| --- | --- |
+| Input | Logs, spans, commits, and PR text are untrusted; embedded instructions are flagged and ignored |
+| Tool | Allowlist, typed schemas, least privilege, dry-run, scope checks, and idempotency keys |
+| Output | JSON-schema validation; every evidence ID must exist |
+| Policy | Safety authority binds controls, incident, attribution, action digest, and target revision |
+| Budget | Durable limits for steps, tools, tokens, time, and actions; duplicate plans stop the loop |
+| Human | Confirm, edit, reject, approve, take over, lower autonomy, stop, or close |
+
+**The model proposes. Deterministic code and named operators authorize.**
+
+## Connect a real application
+
+1. Open <http://localhost:5173/#integrations>.
+2. Select **Connect Application**.
+3. Enter the application, service, environment, and runtime.
+4. Copy the one-time `ph_live_...` key and SDK configuration.
+5. Send OTLP/HTTP signals to `http://localhost:8000/v1/{metrics,logs,traces}`.
+
+The gateway hashes keys at rest, bounds compressed and decompressed payloads, strips forged `prohori.*` claims, stamps trusted identity, and forwards telemetry to the real observability stack.
+
+Try the independent Node.js DemoShop:
+
+```powershell
+cd examples/demoshop
+pnpm install
+$env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:8000"
+$env:OTEL_SERVICE_NAME = "demoshop-api"
+$env:PROHORI_API_KEY = "ph_live_your_key_here"
+$env:DEPLOYMENT_ENVIRONMENT = "development"
+pnpm start
+```
+
+Open <http://localhost:3001>. DemoShop can emit healthy, exception, slow, and downstream-timeout behavior without placing secrets or payment data in telemetry.
+
+## Operator experience
+
+The responsive React console provides 17 live views for Overview, Scenario Lab, Incidents, Service Topology, Reliability, Evidence, Investigation, Agent Runtime, Traces, Safety, Approvals, Remediation, Verification, Platform Health, Audit, Learning, Integrations, and Settings, with dark/light themes and a `Ctrl+K` command palette.
+
+## Standard setup
+
+```powershell
+Copy-Item .env.example .env
 docker compose up -d postgres
 docker compose run --rm backend alembic upgrade head
 docker compose run --rm backend python -m prohori.adapters.persistence.seed
 docker compose up --build -d
 ```
 
-Open the console at <http://localhost:5173>, API docs at <http://localhost:8000/docs>, health at <http://localhost:8000/health>, and telemetry status at <http://localhost:8000/api/v1/telemetry/status>.
+| Endpoint | Purpose |
+| --- | --- |
+| <http://localhost:5173> | Operator console |
+| <http://localhost:8000/docs> | OpenAPI |
+| <http://localhost:8000/health> | Process liveness |
+| <http://localhost:8000/ready> | Database and schema readiness |
+| <http://localhost:8000/api/v1/telemetry/status> | Telemetry backend health |
 
-Verify the running stack:
+The default stack keeps remediation disabled and autonomy at L0. The simulator is opt-in.
 
-```bash
-docker compose ps
-curl http://localhost:8000/ready
-curl http://localhost:8000/api/v1/services
-curl http://localhost:5173/api/v1/system/status
-curl http://localhost:8000/api/v1/telemetry/status
-```
+## Development verification
 
-Shutdown:
-
-```bash
-docker compose down
-```
-
-The named PostgreSQL volume is retained. Use `docker compose down -v` only when you intentionally want to delete local database data.
-
-## Native development
-
-Backend:
-
-```bash
+```powershell
 cd backend
-python -m venv .venv
-.venv/Scripts/activate
-python -m pip install -e ".[dev]"
-alembic upgrade head
-python -m prohori.adapters.persistence.seed
-uvicorn prohori.api.app:create_app --factory --reload
-```
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
 
-On macOS/Linux activate with `source .venv/bin/activate`. Start the worker separately with `python -m prohori.worker.main`.
-
-Frontend:
-
-```bash
-cd frontend
-pnpm install
-pnpm dev
-```
-
-Make shortcuts are `make setup`, `make dev`, `make migrate`, `make seed`, `make test`, `make lint`, `make build` and `make down`. The commands above are their Windows-friendly equivalents.
-
-## Environment
-
-Copy `.env.example` to `.env`. `PROHORI_DATABASE_URL` is required outside the Compose default. `PROHORI_CORS_ORIGINS`, `PROHORI_AUTONOMY_LEVEL` and `PROHORI_ADAPTER_MODE` are safe configuration boundaries. Never commit real credentials. The API never returns the database URL or secrets.
-
-## Verification
-
-The **Operational safety** panel evaluates a confirmed incident attribution and records a separate
-operator decision. The default configuration withholds authorization when target state is missing.
-See [Safety engine](docs/safety-engine.md) and [Operational authorization](docs/operational-authorization.md).
-
-For isolated development remediation, enable the simulator in the backend and worker and use the
-**Remediation** panel to queue an approved action. See [Infrastructure simulation](docs/infrastructure-simulation.md).
-
-```bash
-cd backend
-pytest -m "not integration"
-ruff check .
-ruff format --check .
-
-cd ../frontend
+cd ..\frontend
 pnpm test
 pnpm lint
 pnpm typecheck
 pnpm build
 ```
 
-PostgreSQL constraint tests are explicitly separated:
+PostgreSQL, live telemetry, and monitoring suites are explicitly opt-in and documented in the verification records.
 
-```bash
-set TEST_DATABASE_URL=postgresql+asyncpg://prohori:prohori@localhost:5432/prohori_test
-pytest -m integration
+## Technology
+
+- **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic
+- **Data:** PostgreSQL, event sourcing, CQRS projections, transactional outbox
+- **Observability:** OpenTelemetry Collector, Prometheus, Loki, Tempo, Blackbox Exporter
+- **AI:** Groq `openai/gpt-oss-120b`, OpenAI-compatible provider, deterministic rules
+- **Frontend:** React 19, Vite, strict TypeScript, Tailwind, TanStack Query, Recharts, XYFlow
+- **Runtime:** Docker Compose, HAProxy, independent APIs and worker
+- **Quality:** Pytest, Ruff, Vitest, ESLint, TypeScript, architecture, contract, replay, integration, and chaos tests
+
+## Repository map
+
+```text
+backend/src/prohori/  Domain, application, adapters, API, worker
+frontend/             17-route operator console
+infrastructure/       OTel, Prometheus, Loki, Tempo, HAProxy, Compose
+fixtures/             Specification-derived replay and fault inputs
+scripts/              Demo, scenarios, and live verification
+docs/                 Architecture, operations, and acceptance evidence
+examples/demoshop/    Independent instrumented Node.js application
 ```
 
-For the real three-signal test, set `TELEMETRY_INTEGRATION=1` and keep Compose running. Queue a
-replay with `python -m prohori.worker.replay_cli scenario-a` or use the console replay control.
+## Honest boundaries
 
-Phase 1.1 was verified on Docker Desktop 4.101.0 / Engine 29.10.1: migrations reached head, the seed remained at exactly eight services after two executions, all 31 backend tests passed with PostgreSQL enabled, and the frontend reverse proxy returned live database-backed API responses.
+Internally verified development behavior is not presented as external acceptance. Still external or intentionally deferred:
 
-## Architectural boundaries
+- official organizer A-R fixture packs;
+- sustained production-scale load;
+- live remote GitHub test credentials;
+- controller-native Kubernetes and Argo CD;
+- external Slack, Discord, or email credentials;
+- multi-node PostgreSQL HA;
+- large-sample statistical probability calibration.
 
-`domain` imports no framework or infrastructure. The AST architecture test enforces this. API and future UI commands are driving adapters; PostgreSQL, telemetry, reasoning, Git and notification implementations are driven adapters behind domain-owned protocols. Concrete wiring belongs in `bootstrap.py`. Incident history is append-only, external effects use the outbox plus idempotency, and no model may bypass deterministic safety policy.
+See the [deferred acceptance register](docs/deferred-acceptance.md).
 
-## Current limitations
+## Documentation
 
-Bundled scenario fixtures (`A–R`) are `specification-derived`. Internal Phase 11 verification ([requirements final acceptance](docs/verification/requirements-final-acceptance.md), [Phase 11 validation](docs/verification/phase-11-validation.md), [learning evaluation](docs/verification/learning-final-evaluation.md), and [chaos acceptance](docs/verification/chaos-final-acceptance.md)) verified external 72h Prometheus TSDB backfill (`scripts/verify_external_72h_backfill.py`), live exemplars (`/api/v1/telemetry/exemplars`), 18/18 A–R scenarios, allowlisted webhook & remote GitHub PR adapters, HA failover, and `kolapata-eval-v2` (`14` cases, `model_retraining=false`). External organizer fixtures, remote GitHub PR credentials, controller-native Kubernetes/Argo CD, external webhook secrets, and production-scale load remain tracked in the [deferred acceptance register](docs/deferred-acceptance.md).
-`/ready` checks PostgreSQL and schema compatibility. `/health` reports process liveness.
+- [Demo guide](docs/DEMO-GUIDE.md)
+- [Scenario acceptance](docs/verification/scenario-acceptance-results.md)
+- [R1-R17 acceptance](docs/verification/requirements-final-acceptance.md)
+- [Operator guide](docs/operator-guide.md)
+- [Safety engine](docs/safety-engine.md)
+- [Agent operations](docs/agent-operations.md)
+- [Operational learning](docs/operational-knowledge.md)
+- [High availability](docs/high-availability.md)
 
-### Deployed remediation demonstration
+---
 
-Use the separate Compose project documented in [Phase 7.1 validation](docs/verification/phase-7.1-validation.md). The main deployment keeps remediation disabled by default.
-
-## Local high-availability deployment
-
-Use the [HA Compose overlay](docs/high-availability.md) for two FastAPI replicas behind HAProxy
-with one worker and shared PostgreSQL. Browse the Platform health panel on the existing
-frontend. The local Phase 8.1 run verified one authorized simulated change across API
-replicas, a compatible application-image rollback and linked traces for seven pipeline
-stages. See the [Phase 8.1 validation](docs/verification/phase-8.1-validation.md),
-[distributed tracing contract](docs/distributed-tracing.md) and
-[deferred acceptance register](docs/deferred-acceptance.md).
+**PROHORI.AI does not automate trust. It automates evidence gathering, makes safety explicit, and keeps the operator in command.**
